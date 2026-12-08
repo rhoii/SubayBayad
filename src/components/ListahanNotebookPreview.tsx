@@ -1842,7 +1842,7 @@ export function ListahanNotebookPreview() {
             <section
               aria-label="Balances and groups"
               className={`book-page-left relative hidden flex-col md:flex md:overflow-y-auto ${
-                coverState === 'open' ? '' : 'md:invisible'
+                coverState === 'open' ? '' : 'md:opacity-0 md:pointer-events-none'
               }`}
             >
               {renderLeftPageContent(selectedGroup, coverState === 'open')}
@@ -1852,7 +1852,7 @@ export function ListahanNotebookPreview() {
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-y-0 left-1/2 z-20 hidden w-px -translate-x-1/2 bg-[var(--fold-line)] md:block ${
-                coverState === 'open' ? '' : 'md:invisible'
+                coverState === 'open' ? '' : 'md:opacity-0'
               }`}
             />
 
@@ -1860,7 +1860,7 @@ export function ListahanNotebookPreview() {
             <section
               aria-label="Expenses"
               className={`book-page-right relative hidden flex-col md:flex md:overflow-y-auto ${
-                coverState === 'closed' ? 'md:invisible' : ''
+                coverState === 'closed' ? 'md:opacity-0 md:pointer-events-none' : ''
               }`}
             >
               {renderRightPageContent(selectedGroup, coverState === 'open')}
@@ -2112,27 +2112,27 @@ export function ListahanNotebookPreview() {
               {/* Cream page edges (4 thin layers showing 8px on right and bottom) + Ribbon coming out between pages */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 translate-x-[8px] translate-y-[8px] rounded-r-[8px] border border-black/15 bg-[#DFD8C8]"
+                className="pointer-events-none absolute inset-0 z-0 translate-x-[8px] translate-y-[8px] rounded-r-[8px] border border-black/15 bg-[#DFD8C8]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 translate-x-[6px] translate-y-[6px] rounded-r-[8px] border border-black/10 bg-[#E8E2D4]"
+                className="pointer-events-none absolute inset-0 z-0 translate-x-[6px] translate-y-[6px] rounded-r-[8px] border border-black/10 bg-[#E8E2D4]"
               />
               {/* Red ribbon peeking out from between the pages */}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 12 28"
-                className="pointer-events-none absolute -bottom-[26px] left-1/2 h-7 w-3 -translate-x-1/2"
+                className="pointer-events-none absolute -bottom-[26px] left-1/2 z-0 h-7 w-3 -translate-x-1/2"
               >
                 <path d="M0 0 H12 V28 L6 21 L0 28 Z" fill="var(--ribbon-bg)" />
               </svg>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 translate-x-[4px] translate-y-[4px] rounded-r-[8px] border border-black/10 bg-[#EFEAE0]"
+                className="pointer-events-none absolute inset-0 z-0 translate-x-[4px] translate-y-[4px] rounded-r-[8px] border border-black/10 bg-[#EFEAE0]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 translate-x-[2px] translate-y-[2px] rounded-r-[8px] border border-black/10 bg-[#F6F2E8]"
+                className="pointer-events-none absolute inset-0 z-0 translate-x-[2px] translate-y-[2px] rounded-r-[8px] border border-black/10 bg-[#F6F2E8]"
               />
 
               {/* Hinged Cover Leaf */}
@@ -2146,7 +2146,7 @@ export function ListahanNotebookPreview() {
                   if (coverState === 'opening') setCoverState('open');
                   if (coverState === 'closing') setCoverState('closed');
                 }}
-                className={`book-cover-leaf relative h-full w-full ${
+                className={`book-cover-leaf relative z-20 h-full w-full ${
                   coverState === 'closed'
                     ? 'book-cover-closed-hover'
                     : coverState === 'opening'
@@ -2160,6 +2160,7 @@ export function ListahanNotebookPreview() {
                   disabled={coverState !== 'closed'}
                   onClick={handleOpenCover}
                   aria-label="Open SubayBayad notebook"
+                  style={{ transform: 'translateZ(2px)' }}
                   className="book-flip-face book-closed-shadow relative flex h-full w-full flex-col items-center overflow-hidden rounded-r-[10px] rounded-l-none bg-[var(--cover-bg)] text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   {/* Subtle cloth grain SVG noise */}
