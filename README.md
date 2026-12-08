@@ -1,14 +1,29 @@
 # SubayBayad
 
-Expense splitter for barkada trips, group dinners, and shared bills.
+Expense splitter for barkada trips, group dinners, and shared bills, styled like a handwritten *listahan* notebook.
 
-## Features
-- **Local-first**: Groups and expenses save in `localStorage` with JSON export and import.
-- **Centavo-safe math**: Uses integer minor units and deterministic remainder allocation (`BigInt`).
-- **Flexible splits**: Different orders (with `+` math like `95+39`), equal, exact, percentage, shares, and itemized receipts, plus cash/change tracking.
-- **Shareable links (`#s=...`)**: Compresses group data into a URL hash so friends can check what they owe without an account.
+![Closed notebook cover](docs/screenshots/cover.png)
 
-## Run locally
+## What it does
+
+- **Balances & expenses side by side**: Open a group to see who owes whom on the left page and the expense ledger on the right page.
+- **Quick food order entry**: Enter each person's order (supports `+` math like `95+39`), split equally, or use exact, percentage, shares, and itemized splits.
+- **Cash & change tracking**: Record cash handed to the payer (`Friends gave me cash`) and track change still owed or already returned.
+- **Shareable links (`#s=...`)**: Compresses the group into a URL hash so anyone can view what they owe and where to pay (GCash, Maya, bank) without an account or backend.
+- **Local-first**: Saves groups in `localStorage` with JSON export and import.
+
+## Screenshots
+
+### Two-page notebook
+![Open notebook spread](docs/screenshots/spread.png)
+
+### Adding an expense & tracking cash
+![Add expense with cash and change tracking](docs/screenshots/add-expense.png)
+
+### Mobile view
+<img src="docs/screenshots/mobile.png" alt="Mobile view" width="320" />
+
+## Getting started
 
 ```bash
 npm install
@@ -20,16 +35,20 @@ Open `http://localhost:5173/`.
 ## Scripts
 
 ```bash
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run check
+npm run typecheck   # TypeScript check
+npm run lint        # ESLint
+npm test            # Vitest + React Testing Library
+npm run build       # Production build
+npm run check       # Run all checks + build
 ```
 
 ## Project structure
-- `src/domain/` — Currency formatting/parsing, split calculator, and settlement engine.
-- `src/storage/` — Zod schemas, `localStorage` persistence, and `#s=...` share link codec.
-- `src/state/` — React context and state provider.
-- `src/components/` — Notebook UI, expense form, share modal, and dialogs.
-- `src/utils/` — Clipboard, date formatting, IDs, and text summary helpers.
+
+```text
+src/
+  components/   Notebook UI, expense form, share modal, dialogs
+  domain/       Currency math, split calculator, settlement engine
+  state/        React context and app state provider
+  storage/      localStorage persistence, Zod schemas, #s= link codec
+  utils/        Clipboard, date formatting, IDs, text summaries
+```
