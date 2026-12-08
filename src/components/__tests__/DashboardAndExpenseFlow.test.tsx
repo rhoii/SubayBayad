@@ -1,12 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../App';
 
 describe('Phase 04 — Dashboard, People & Expense Editor Flow', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.location.hash = '';
+    window.history.replaceState({}, '', '?view=classic');
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
   });
 
   it('creates a group, adds people, blocks duplicate names, logs an equal expense, and blocks removing someone in an expense', async () => {

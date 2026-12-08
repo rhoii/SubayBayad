@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { createDemoGroup } from '../../storage/demoData';
 import { encodeSharePayload } from '../../storage/shareCodec';
@@ -9,6 +9,11 @@ describe('Phase 05 — Balances, ShareModal & ShareView', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.location.hash = '';
+    window.history.replaceState({}, '', '?view=classic');
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
   });
 
   it('toggles transfer paid status, opens ShareModal, and previews shared view', async () => {

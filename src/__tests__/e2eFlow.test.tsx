@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { calculateBalances, calculateSettlements } from '../domain/settlementEngine';
 import type { Expense, ExpenseGroup, Participant } from '../domain/types';
@@ -10,6 +10,11 @@ describe('Phase 07 — Full-System E2E Journey & Stress Tests', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.location.hash = '';
+    window.history.replaceState({}, '', '?view=classic');
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
   });
 
   it('completes full end-to-end user journey: create -> members -> expense -> settle -> share -> filter -> import', async () => {

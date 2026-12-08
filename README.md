@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/?preview=notebook` for the notebook view.
+Open `http://localhost:5173/`.
 
 ## Scripts
 

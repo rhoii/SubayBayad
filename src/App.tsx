@@ -15,9 +15,9 @@ function AppShell() {
     useAppState();
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
-  const isNotebookPreview =
+  const isClassicView =
     typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('preview') === 'notebook';
+    new URLSearchParams(window.location.search).get('view') === 'classic';
 
   if (shareToken !== null) {
     return (
@@ -30,7 +30,7 @@ function AppShell() {
     );
   }
 
-  if (isNotebookPreview) {
+  if (!isClassicView) {
     return (
       <>
         <ListahanNotebookPreview />

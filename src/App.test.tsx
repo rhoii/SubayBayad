@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App';
 
 describe('App smoke test', () => {
-  it('renders SubayBayad brand header', () => {
+  it('renders SubayBayad notebook cover by default', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: /SubayBayad/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open SubayBayad notebook/i })).toBeInTheDocument();
   });
 });
