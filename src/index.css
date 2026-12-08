@@ -1,0 +1,470 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    font-family: 'Source Sans 3', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color-scheme: light;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Physical Listahan Notebook Theme (32px ruled grid)
+   ========================================================================== */
+.book-desk {
+  --desk-bg: #6b5a4a;
+  --cover-bg: #21392d;
+  --ribbon-bg: #96342f;
+  --paper-bg: #fcfcfa;
+  --paper-layer-1: #f4f1ea;
+  --paper-layer-2: #eae5dc;
+  --paper-layer-3: #ded7cc;
+  --rule-line: #dce5f4;
+  --margin-line: #e5a3a3;
+  --fold-line: rgba(31, 36, 51, 0.14);
+  --gutter-shade: rgba(45, 34, 22, 0.12);
+  --book-shadow: rgba(24, 16, 10, 0.45);
+
+  --ink-main: #1f2433;
+  --ink-secondary: #62666f;
+  --ink-unpaid: #a93a32;
+  --ink-settled: #2f6b4f;
+  --ink-link: #1f2433;
+
+  --tab-yellow: #fbf1c7;
+  --tab-pink: #fce3e8;
+  --tab-green: #e2f2e6;
+  --tab-ink: #1f2433;
+
+  font-family: 'Source Sans 3', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background-color: var(--desk-bg);
+  color: var(--ink-main);
+}
+
+.font-hand {
+  font-family: 'Patrick Hand', 'Source Sans 3', sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+}
+
+/* Single soft shadow around the book only */
+.book-shell {
+  box-shadow: 0 18px 42px -12px var(--book-shadow);
+}
+
+/* 32px ruled lines + soft center gutter shading */
+.book-page-left {
+  background-color: var(--paper-bg);
+  background-attachment: local;
+  background-image:
+    linear-gradient(to left, var(--gutter-shade) 0%, transparent 26px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 31px,
+      var(--rule-line) 31px,
+      var(--rule-line) 32px
+    );
+}
+
+.book-page-right {
+  background-color: var(--paper-bg);
+  background-attachment: local;
+  background-image:
+    linear-gradient(to right, var(--gutter-shade) 0%, transparent 26px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 31px,
+      var(--rule-line) 31px,
+      var(--rule-line) 32px
+    );
+}
+
+/* Mobile single page: binding on the left */
+@media (max-width: 767px) {
+  .book-page-left,
+  .book-page-right {
+    background-image:
+      linear-gradient(to right, var(--gutter-shade) 0%, transparent 20px),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 31px,
+        var(--rule-line) 31px,
+        var(--rule-line) 32px
+      );
+  }
+}
+
+/* Margin line is rendered continuously per page */
+
+/* 32px grid rows; baseline sits 5px above the bottom rule */
+.book-row-1 {
+  height: 32px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.book-row-2 {
+  height: 64px;
+}
+
+.book-baseline {
+  padding-bottom: 5px;
+  line-height: 1.15;
+}
+
+/* Double rule spanning only the amount column */
+.book-amount-double-rule {
+  position: relative;
+}
+.book-amount-double-rule::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-top: 1px solid var(--ink-main);
+  border-bottom: 1px solid var(--ink-main);
+}
+
+/* Hover / focus reveal for row edit & delete actions (always visible on touch) */
+.book-row-actions {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.group\/row:hover .book-row-actions,
+.group\/row:focus-within .book-row-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .book-row-actions {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Real 3D Sheet Flip (Desktop) & Mobile Slide
+   ========================================================================== */
+.book-flip-stage {
+  perspective: 1800px;
+  perspective-origin: 50% 50%;
+}
+
+.book-flip-sheet {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.book-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.book-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes flip-sheet-forward {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(-180deg);
+  }
+}
+
+@keyframes flip-sheet-backward {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes flip-shadow-peak {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.24;
+  }
+}
+
+.animate-flip-forward {
+  transform-origin: left center;
+  animation: flip-sheet-forward 600ms ease-in-out forwards;
+}
+
+.animate-flip-backward {
+  transform-origin: right center;
+  animation: flip-sheet-backward 600ms ease-in-out forwards;
+}
+
+.animate-flip-shadow {
+  animation: flip-shadow-peak 600ms ease-in-out forwards;
+}
+
+@keyframes mobile-slide-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-mobile-slide {
+  animation: mobile-slide-in 240ms ease-out both;
+}
+
+/* Opening / Closing Cover 3D Physics (1100ms, cubic-bezier(0.65, 0, 0.35, 1), perspective 2200px) */
+.book-cover-stage {
+  perspective: 2200px;
+  perspective-origin: 50% 50%;
+}
+
+.book-closed-shadow {
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.38),
+    0 22px 48px rgba(0, 0, 0, 0.42);
+}
+
+.book-cover-leaf {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.book-cover-closed-hover {
+  transition: transform 260ms ease-out;
+}
+.group\/cover:hover .book-cover-closed-hover {
+  transform: rotateY(-6deg);
+}
+
+@keyframes spread-slide-open {
+  from {
+    transform: translateX(-25%);
+  }
+  to {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes spread-slide-close {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(-25%);
+  }
+}
+
+@keyframes cover-leaf-open-desktop {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+
+@keyframes cover-leaf-close-desktop {
+  from {
+    transform: rotateY(-180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+
+@keyframes cover-leaf-open-mobile {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(-105deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cover-leaf-close-mobile {
+  0% {
+    transform: rotateY(-105deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes cover-page-shadow-open {
+  0% {
+    opacity: 0.38;
+    transform: translateX(0);
+  }
+  65% {
+    opacity: 0.14;
+    transform: translateX(-10%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-20%);
+  }
+}
+
+@keyframes cover-page-shadow-close {
+  0% {
+    opacity: 0;
+    transform: translateX(-20%);
+  }
+  35% {
+    opacity: 0.14;
+    transform: translateX(-10%);
+  }
+  100% {
+    opacity: 0.38;
+    transform: translateX(0);
+  }
+}
+
+.animate-cover-leaf-open {
+  animation: cover-leaf-open-mobile 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.animate-cover-leaf-close {
+  animation: cover-leaf-close-mobile 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.animate-cover-page-shadow-open {
+  animation: cover-page-shadow-open 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.animate-cover-page-shadow-close {
+  animation: cover-page-shadow-close 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@media (min-width: 768px) {
+  .book-spread-closed {
+    transform: translateX(-25%);
+  }
+  .animate-spread-open {
+    animation: spread-slide-open 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  }
+  .animate-spread-close {
+    animation: spread-slide-close 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  }
+  .animate-cover-leaf-open {
+    animation: cover-leaf-open-desktop 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  }
+  .animate-cover-leaf-close {
+    animation: cover-leaf-close-desktop 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  }
+}
+
+@keyframes pen-write-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.animate-pen-write {
+  animation: pen-write-reveal 360ms ease-out both;
+}
+
+@keyframes pen-strike {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-pen-strike {
+  transform-origin: left center;
+  animation: pen-strike 240ms ease-out forwards;
+}
+
+@keyframes scratch-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  55% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.animate-scratch-out {
+  animation: scratch-out 320ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spread-open,
+  .animate-spread-close,
+  .animate-cover-leaf-open,
+  .animate-cover-leaf-close,
+  .animate-cover-page-shadow-open,
+  .animate-cover-page-shadow-close,
+  .animate-flip-forward,
+  .animate-flip-backward,
+  .animate-flip-shadow,
+  .animate-mobile-slide,
+  .animate-pen-write,
+  .animate-pen-strike,
+  .animate-scratch-out {
+    animation: none !important;
+  }
+  .book-tab,
+  .book-cover-closed-hover {
+    transition: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

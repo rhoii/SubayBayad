@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.local
+.DS_Store
+Thumbs.db
+
+# Local docs / planning scratch
+audits/
+phases/
+AUDIT_CHECKLIST.md
+LOOP_PROTOCOL.md
+PROGRESS.md
+RESUME_PROMPT.md
+SPEC.md
+STARTING_PROMPT.md
+STATE.json
