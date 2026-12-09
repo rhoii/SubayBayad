@@ -3,7 +3,7 @@ import type { ExpenseGroup } from '../domain/types';
 import { isDesktopViewport, isReducedMotion } from '../utils/motion';
 import { decideFlipTarget, isSpringSettled, stepSpring, VelocityTracker } from '../utils/pageSpring';
 
-export type LeftPageMode = 'group' | 'all_groups' | 'people' | 'blank';
+export type LeftPageMode = 'group' | 'all_groups' | 'people' | 'history' | 'blank';
 
 export interface ActiveFlip {
   direction: 'forward' | 'backward';

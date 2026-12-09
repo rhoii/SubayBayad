@@ -57,6 +57,19 @@ export interface AppStateContextValue {
     groupId: string,
     record: Omit<PaidSettlementRecord, 'paidAt'>,
   ) => void;
+  submitSettlementPayment: (
+    groupId: string,
+    payment: {
+      fromParticipantId: string;
+      toParticipantId: string;
+      amountMinor: number;
+      method?: string;
+      paymentDate?: string;
+      maxTransferMinor?: number;
+    },
+  ) => MutationResult;
+  confirmSettlementPayment: (groupId: string, paymentKey: string) => MutationResult;
+  cancelSettlementPayment: (groupId: string, paymentKey: string) => void;
   recordDirectPayment: (
     groupId: string,
     payment: {

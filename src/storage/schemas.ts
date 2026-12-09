@@ -98,6 +98,27 @@ export const paidSettlementRecordSchema = z.object({
   toParticipantId: z.string().min(1).max(64),
   amountMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR),
   paidAt: z.string().min(1).max(64),
+  status: z.enum(['pending_confirmation', 'confirmed']).optional(),
+  method: z.string().max(60).optional(),
+  paymentDate: z.string().max(20).optional(),
+  confirmedAt: z.string().max(64).optional(),
+});
+
+export const groupActivitySchema = z.object({
+  id: z.string().min(1).max(64),
+  action: z.enum([
+    'expense_added',
+    'expense_edited',
+    'expense_deleted',
+    'participant_added',
+    'participant_removed',
+    'payment_marked_paid',
+    'payment_confirmed',
+    'payment_cancelled',
+    'group_updated',
+  ]),
+  summary: z.string().min(1).max(200),
+  timestamp: z.string().min(1).max(64),
 });
 
 export const directCashPaymentSchema = z.object({
@@ -122,6 +143,7 @@ export const expenseGroupSchema = z.object({
   expenses: z.array(expenseSchema).max(500),
   settlementsPaid: z.array(paidSettlementRecordSchema).max(500),
   directPayments: z.array(directCashPaymentSchema).max(500).optional(),
+  activities: z.array(groupActivitySchema).max(500).optional(),
 });
 
 export const sharePayloadV1Schema = z.object({

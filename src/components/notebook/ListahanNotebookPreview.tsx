@@ -53,6 +53,7 @@ import { InlineExpenseForm } from './InlineExpenseForm';
 import { NotebookBalancesRows } from './NotebookBalancesRows';
 import { NotebookCover } from './NotebookCover';
 import { NotebookExpensesRows } from './NotebookExpensesRows';
+import { NotebookHistoryRows } from './NotebookHistoryRows';
 import { NotebookTabs } from './NotebookTabs';
 import { NotebookSelect } from './NotebookSelect';
 import { NotebookTour, type TourStep } from './NotebookTour';
@@ -131,6 +132,9 @@ export function ListahanNotebookPreview() {
     countParticipantExpenseRefs,
     recordDirectPayment,
     markChangeReturned,
+    submitSettlementPayment,
+    confirmSettlementPayment,
+    cancelSettlementPayment,
     addToast,
   } = useAppState();
 
@@ -1112,6 +1116,63 @@ export function ListahanNotebookPreview() {
       );
     }
 
+    if (activeMode === 'history') {
+      return (
+        <div className="relative flex flex-1 flex-col pt-[32px]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-11 w-[1.5px] bg-[var(--margin-line)] md:left-14"
+          />
+          <div className="book-row-1 items-stretch">
+            <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
+            <div className="book-baseline flex flex-1 items-end justify-between pl-3 pr-8 text-[13px]">
+              <button
+                type="button"
+                onClick={() => setLeftMode('group')}
+                className="inline-flex items-center gap-1 text-[var(--ink-link)] hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Balances
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="text-[var(--ink-main)] underline-offset-2 hover:underline"
+              >
+                Share link
+              </button>
+            </div>
+          </div>
+          <div className="book-row-1 items-stretch">
+            <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 items-end pl-3 pr-8 pb-[2px]">
+              <h2 className="font-hand truncate text-[34px] leading-[1.0] text-[var(--ink-main)]">
+                {currentGroup.name} · History
+              </h2>
+            </div>
+          </div>
+          <NotebookHistoryRows group={currentGroup} />
+          <div className="flex flex-1 items-stretch" aria-hidden="true">
+            <div className="w-11 shrink-0 md:w-14" />
+            <div className="flex-1" />
+          </div>
+          <div className="book-row-1 hidden items-stretch md:flex">
+            <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
+            <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[12px]">
+              <button
+                type="button"
+                disabled={!interactive}
+                onClick={requestCloseBook}
+                className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline"
+              >
+                Close book
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="relative flex flex-1 flex-col pt-[32px]">
         <div
@@ -1119,10 +1180,18 @@ export function ListahanNotebookPreview() {
           className="pointer-events-none absolute inset-y-0 left-11 w-[1.5px] bg-[var(--margin-line)] md:left-14"
         />
 
-        {/* Top line: Share link & small People link */}
+        {/* Top line: History, People & Share link */}
         <div className="book-row-1 items-stretch">
           <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
           <div className="book-baseline flex flex-1 items-end justify-end gap-4 pl-3 pr-8 text-[13px]">
+            <button
+              type="button"
+              disabled={!interactive}
+              onClick={() => setLeftMode('history')}
+              className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
+            >
+              History
+            </button>
             <button
               type="button"
               disabled={!interactive}
@@ -1183,6 +1252,9 @@ export function ListahanNotebookPreview() {
           onMarkChangeReturned={(fromId, toId, amountMinor) =>
             markChangeReturned(currentGroup.id, fromId, toId, amountMinor)
           }
+          onSubmitSettlementPayment={(payload) => submitSettlementPayment(currentGroup.id, payload)}
+          onConfirmSettlementPayment={(key) => confirmSettlementPayment(currentGroup.id, key)}
+          onCancelSettlementPayment={(key) => cancelSettlementPayment(currentGroup.id, key)}
           onCopyAccount={handleCopyAccount}
         />
 
@@ -1740,11 +1812,11 @@ export function ListahanNotebookPreview() {
                     className="pointer-events-none absolute inset-y-0 left-11 w-[1.5px] bg-[var(--margin-line)]"
                   />
 
-                  {/* Top action line: People + Share link */}
+                  {/* Top action line: History, People + Share link */}
                   <div className="book-row-1 items-stretch">
                     <div className="w-11 shrink-0" aria-hidden="true" />
                     <div className="book-baseline flex flex-1 items-end justify-end gap-3 pl-3 pr-6 text-[13px]">
-                      {leftMode === 'people' ? (
+                      {leftMode === 'people' || leftMode === 'history' ? (
                         <button
                           type="button"
                           onClick={() => setLeftMode('group')}
@@ -1754,17 +1826,29 @@ export function ListahanNotebookPreview() {
                           Back
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          data-tour="tour-people"
-                          onClick={() => {
-                            setEditorOpen(false);
-                            setLeftMode('people');
-                          }}
-                          className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline"
-                        >
-                          People
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditorOpen(false);
+                              setLeftMode('history');
+                            }}
+                            className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline"
+                          >
+                            History
+                          </button>
+                          <button
+                            type="button"
+                            data-tour="tour-people"
+                            onClick={() => {
+                              setEditorOpen(false);
+                              setLeftMode('people');
+                            }}
+                            className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline"
+                          >
+                            People
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -1807,7 +1891,7 @@ export function ListahanNotebookPreview() {
                   </div>
 
                   {/* Mobile "Balances | Expenses" switch below group name */}
-                  {leftMode !== 'people' && (
+                  {leftMode !== 'people' && leftMode !== 'history' && (
                     <div
                       className="book-row-1 items-stretch"
                       role="tablist"
@@ -1845,6 +1929,8 @@ export function ListahanNotebookPreview() {
                   {/* Mobile Active Section Content */}
                   {leftMode === 'people' ? (
                     renderPeopleRows(selectedGroup, true)
+                  ) : leftMode === 'history' ? (
+                    <NotebookHistoryRows group={selectedGroup} />
                   ) : mobileTab === 'balances' ? (
                     <NotebookBalancesRows
                       group={selectedGroup}
@@ -1867,6 +1953,15 @@ export function ListahanNotebookPreview() {
                       }
                       onMarkChangeReturned={(fromId, toId, amountMinor) =>
                         markChangeReturned(selectedGroup.id, fromId, toId, amountMinor)
+                      }
+                      onSubmitSettlementPayment={(payload) =>
+                        submitSettlementPayment(selectedGroup.id, payload)
+                      }
+                      onConfirmSettlementPayment={(key) =>
+                        confirmSettlementPayment(selectedGroup.id, key)
+                      }
+                      onCancelSettlementPayment={(key) =>
+                        cancelSettlementPayment(selectedGroup.id, key)
                       }
                       onCopyAccount={handleCopyAccount}
                     />

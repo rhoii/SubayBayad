@@ -1,5 +1,10 @@
 import { calculateExpenseShares } from './splitCalculator';
-import type { ExpenseGroup, ParticipantBalance, SettlementTransfer } from './types';
+import type {
+  ExpenseGroup,
+  PaidSettlementRecord,
+  ParticipantBalance,
+  SettlementTransfer,
+} from './types';
 
 /**
  * Generates a deterministic key for a transfer so paid statuses can be matched cleanly.
@@ -146,4 +151,45 @@ export function calculateSettlements(
  */
 export function calculateGroupTotalMinor(group: ExpenseGroup): number {
   return group.expenses.reduce((sum, e) => sum + e.totalMinor, 0);
+}
+
+export interface TransferPaymentSummary {
+  status: 'unpaid' | 'pending_confirmation' | 'confirmed';
+  confirmedMinor: number;
+  pendingMinor: number;
+  remainingMinor: number;
+  records: PaidSettlementRecord[];
+}
+
+/**
+ * Summarizes payment tracking status (unpaid, pending confirmation, confirmed)
+ * and remaining balance after confirmed payments for a settlement transfer.
+ */
+export function getTransferPaymentStatus(
+  transfer: SettlementTransfer,
+  settlementsPaid: ReadonlyArray<PaidSettlementRecord>,
+): TransferPaymentSummary {
+  const matching = settlementsPaid.filter(
+    (s) =>
+      s.key === transfer.key ||
+      (s.fromParticipantId === transfer.fromParticipantId &&
+        s.toParticipantId === transfer.toParticipantId),
+  );
+  let confirmedMinor = 0;
+  let pendingMinor = 0;
+  for (const r of matching) {
+    if ((r.status ?? 'confirmed') === 'confirmed') {
+      confirmedMinor += r.amountMinor;
+    } else {
+      pendingMinor += r.amountMinor;
+    }
+  }
+  const remainingMinor = Math.max(0, transfer.amountMinor - confirmedMinor);
+  const status =
+    remainingMinor === 0
+      ? 'confirmed'
+      : pendingMinor > 0
+        ? 'pending_confirmation'
+        : 'unpaid';
+  return { status, confirmedMinor, pendingMinor, remainingMinor, records: matching };
 }

@@ -88,12 +88,36 @@ export interface Expense {
   cashPayments?: CashPaymentEntry[];
 }
 
+export type SettlementPaymentStatus = 'pending_confirmation' | 'confirmed';
+
 export interface PaidSettlementRecord {
   key: string;
   fromParticipantId: string;
   toParticipantId: string;
   amountMinor: number;
   paidAt: string;
+  status?: SettlementPaymentStatus;
+  method?: string;
+  paymentDate?: string;
+  confirmedAt?: string;
+}
+
+export type ActivityAction =
+  | 'expense_added'
+  | 'expense_edited'
+  | 'expense_deleted'
+  | 'participant_added'
+  | 'participant_removed'
+  | 'payment_marked_paid'
+  | 'payment_confirmed'
+  | 'payment_cancelled'
+  | 'group_updated';
+
+export interface GroupActivityEntry {
+  id: string;
+  action: ActivityAction;
+  summary: string;
+  timestamp: string;
 }
 
 export interface DirectCashPayment {
@@ -118,6 +142,7 @@ export interface ExpenseGroup {
   expenses: Expense[];
   settlementsPaid: PaidSettlementRecord[];
   directPayments?: DirectCashPayment[];
+  activities?: GroupActivityEntry[];
 }
 
 export interface ParticipantBalance {

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { formatMinor } from '../domain/currency';
 import {
   calculateExpenseShares,
 } from '../domain/splitCalculator';
 import type {
+  ActivityAction,
   CurrencyCode,
   DirectCashPayment,
   Expense,
   ExpenseGroup,
+  GroupActivityEntry,
   PaidSettlementRecord,
   Participant,
   PaymentMethod,
@@ -43,6 +46,21 @@ function countRefs(group: ExpenseGroup, participantId: string): number {
     }
   }
   return count;
+}
+
+function appendActivity(
+  group: ExpenseGroup,
+  action: ActivityAction,
+  summary: string,
+  timestamp: string,
+): GroupActivityEntry[] {
+  const entry: GroupActivityEntry = {
+    id: createId('act'),
+    action,
+    summary: summary.slice(0, 200),
+    timestamp,
+  };
+  return [entry, ...(group.activities ?? [])].slice(0, 500);
 }
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
@@ -159,20 +177,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     ) => {
       const now = new Date().toISOString();
       persistGroups((prev) =>
-        prev.map((g) =>
-          g.id === groupId
-            ? {
-                ...g,
-                ...updates,
-                name: updates.name !== undefined ? updates.name.trim() : g.name,
-                description:
-                  updates.description !== undefined
-                    ? updates.description.trim() || undefined
-                    : g.description,
-                updatedAt: now,
-              }
-            : g,
-        ),
+        prev.map((g) => {
+          if (g.id !== groupId) return g;
+          const nextName = updates.name !== undefined ? updates.name.trim() : g.name;
+          return {
+            ...g,
+            ...updates,
+            name: nextName,
+            description:
+              updates.description !== undefined
+                ? updates.description.trim() || undefined
+                : g.description,
+            updatedAt: now,
+            activities: appendActivity(g, 'group_updated', `Updated group "${nextName}"`, now),
+          };
+        }),
       );
     },
     [persistGroups],
@@ -282,7 +301,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       persistGroups((prev) =>
         prev.map((g) =>
           g.id === groupId
-            ? { ...g, participants: [...g.participants, newParticipant], updatedAt: now }
+            ? {
+                ...g,
+                participants: [...g.participants, newParticipant],
+                updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'participant_added',
+                  `Added participant "${trimmed}"`,
+                  now,
+                ),
+              }
             : g,
         ),
       );
@@ -357,6 +386,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: msg };
       }
 
+      const removedName =
+        target.participants.find((p) => p.id === participantId)?.name ?? 'participant';
       const now = new Date().toISOString();
       persistGroups((prev) =>
         prev.map((g) =>
@@ -365,6 +396,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
                 ...g,
                 participants: g.participants.filter((p) => p.id !== participantId),
                 updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'participant_removed',
+                  `Removed participant "${removedName}"`,
+                  now,
+                ),
               }
             : g,
         ),
@@ -382,7 +419,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       persistGroups((prev) =>
         prev.map((g) =>
           g.id === groupId
-            ? { ...g, expenses: [created, ...g.expenses], updatedAt: now }
+            ? {
+                ...g,
+                expenses: [created, ...g.expenses],
+                updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'expense_added',
+                  `Added expense "${created.title}" (${formatMinor(created.totalMinor, g.currency)})`,
+                  now,
+                ),
+              }
             : g,
         ),
       );
@@ -401,6 +448,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
                 ...g,
                 expenses: g.expenses.map((e) => (e.id === expense.id ? expense : e)),
                 updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'expense_edited',
+                  `Edited expense "${expense.title}" (${formatMinor(expense.totalMinor, g.currency)})`,
+                  now,
+                ),
               }
             : g,
         ),
@@ -414,15 +467,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     (groupId: string, expenseId: string) => {
       const now = new Date().toISOString();
       persistGroups((prev) =>
-        prev.map((g) =>
-          g.id === groupId
-            ? {
-                ...g,
-                expenses: g.expenses.filter((e) => e.id !== expenseId),
-                updatedAt: now,
-              }
-            : g,
-        ),
+        prev.map((g) => {
+          if (g.id !== groupId) return g;
+          const target = g.expenses.find((e) => e.id === expenseId);
+          return {
+            ...g,
+            expenses: g.expenses.filter((e) => e.id !== expenseId),
+            updatedAt: now,
+            activities: target
+              ? appendActivity(
+                  g,
+                  'expense_deleted',
+                  `Deleted expense "${target.title}" (${formatMinor(target.totalMinor, g.currency)})`,
+                  now,
+                )
+              : g.activities,
+          };
+        }),
       );
       addToast('Expense deleted', 'info');
     },
@@ -438,12 +499,170 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           const exists = g.settlementsPaid.some((s) => s.key === record.key);
           const nextPaid = exists
             ? g.settlementsPaid.filter((s) => s.key !== record.key)
-            : [...g.settlementsPaid, { ...record, paidAt: now }];
+            : [...g.settlementsPaid, { ...record, status: 'confirmed' as const, paidAt: now, confirmedAt: now }];
           return { ...g, settlementsPaid: nextPaid, updatedAt: now };
         }),
       );
     },
     [persistGroups],
+  );
+
+  const submitSettlementPayment = useCallback(
+    (
+      groupId: string,
+      payment: {
+        fromParticipantId: string;
+        toParticipantId: string;
+        amountMinor: number;
+        method?: string;
+        paymentDate?: string;
+        maxTransferMinor?: number;
+      },
+    ): MutationResult => {
+      if (!Number.isSafeInteger(payment.amountMinor) || payment.amountMinor <= 0) {
+        return { ok: false, error: 'Payment amount must be greater than 0.' };
+      }
+      const targetGroup = groups.find((g) => g.id === groupId);
+      if (!targetGroup) {
+        return { ok: false, error: 'Group not found.' };
+      }
+
+      const existingSum = targetGroup.settlementsPaid
+        .filter(
+          (s) =>
+            s.fromParticipantId === payment.fromParticipantId &&
+            s.toParticipantId === payment.toParticipantId,
+        )
+        .reduce((sum, s) => sum + s.amountMinor, 0);
+
+      if (
+        payment.maxTransferMinor !== undefined &&
+        existingSum >= payment.maxTransferMinor
+      ) {
+        return { ok: false, error: 'This settlement is already covered by recorded payments.' };
+      }
+
+      const clampedAmount =
+        payment.maxTransferMinor !== undefined
+          ? Math.min(payment.amountMinor, payment.maxTransferMinor - existingSum)
+          : payment.amountMinor;
+      if (clampedAmount <= 0) {
+        return { ok: false, error: 'This settlement is already covered by recorded payments.' };
+      }
+
+      const fromName =
+        targetGroup.participants.find((p) => p.id === payment.fromParticipantId)?.name ?? 'Member';
+      const toName =
+        targetGroup.participants.find((p) => p.id === payment.toParticipantId)?.name ?? 'Member';
+      const now = new Date().toISOString();
+      const record: PaidSettlementRecord = {
+        key: `${payment.fromParticipantId}->${payment.toParticipantId}:${createId('pmt')}`,
+        fromParticipantId: payment.fromParticipantId,
+        toParticipantId: payment.toParticipantId,
+        amountMinor: clampedAmount,
+        paidAt: now,
+        status: 'pending_confirmation',
+        method: payment.method?.trim() || undefined,
+        paymentDate: payment.paymentDate?.trim() || undefined,
+      };
+      const methodLabel = record.method ? ` via ${record.method}` : '';
+
+      persistGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupId
+            ? {
+                ...g,
+                settlementsPaid: [...g.settlementsPaid, record],
+                updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'payment_marked_paid',
+                  `${fromName} marked ${formatMinor(clampedAmount, g.currency)} to ${toName} as paid${methodLabel}`,
+                  now,
+                ),
+              }
+            : g,
+        ),
+      );
+      addToast('Payment marked pending confirmation', 'info');
+      return { ok: true };
+    },
+    [groups, persistGroups, addToast],
+  );
+
+  const confirmSettlementPayment = useCallback(
+    (groupId: string, paymentKey: string): MutationResult => {
+      const targetGroup = groups.find((g) => g.id === groupId);
+      if (!targetGroup) return { ok: false, error: 'Group not found.' };
+      const existing = targetGroup.settlementsPaid.find((s) => s.key === paymentKey);
+      if (!existing) return { ok: false, error: 'Payment record not found.' };
+      if ((existing.status ?? 'confirmed') === 'confirmed') {
+        return { ok: false, error: 'Payment is already confirmed.' };
+      }
+
+      const fromName =
+        targetGroup.participants.find((p) => p.id === existing.fromParticipantId)?.name ??
+        'Member';
+      const toName =
+        targetGroup.participants.find((p) => p.id === existing.toParticipantId)?.name ??
+        'Member';
+      const now = new Date().toISOString();
+
+      persistGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupId
+            ? {
+                ...g,
+                settlementsPaid: g.settlementsPaid.map((s) =>
+                  s.key === paymentKey
+                    ? { ...s, status: 'confirmed' as const, confirmedAt: now }
+                    : s,
+                ),
+                updatedAt: now,
+                activities: appendActivity(
+                  g,
+                  'payment_confirmed',
+                  `Confirmed ${formatMinor(existing.amountMinor, g.currency)} payment from ${fromName} to ${toName}`,
+                  now,
+                ),
+              }
+            : g,
+        ),
+      );
+      addToast('Payment confirmed', 'success');
+      return { ok: true };
+    },
+    [groups, persistGroups, addToast],
+  );
+
+  const cancelSettlementPayment = useCallback(
+    (groupId: string, paymentKey: string) => {
+      const now = new Date().toISOString();
+      persistGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId) return g;
+          const existing = g.settlementsPaid.find((s) => s.key === paymentKey);
+          if (!existing) return g;
+          const fromName =
+            g.participants.find((p) => p.id === existing.fromParticipantId)?.name ?? 'Member';
+          const toName =
+            g.participants.find((p) => p.id === existing.toParticipantId)?.name ?? 'Member';
+          return {
+            ...g,
+            settlementsPaid: g.settlementsPaid.filter((s) => s.key !== paymentKey),
+            updatedAt: now,
+            activities: appendActivity(
+              g,
+              'payment_cancelled',
+              `Cancelled ${formatMinor(existing.amountMinor, g.currency)} payment from ${fromName} to ${toName}`,
+              now,
+            ),
+          };
+        }),
+      );
+      addToast('Payment record cancelled', 'info');
+    },
+    [persistGroups, addToast],
   );
 
   const recordDirectPayment = useCallback(
@@ -600,6 +819,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       updateExpense,
       deleteExpense,
       toggleSettlementPaid,
+      submitSettlementPayment,
+      confirmSettlementPayment,
+      cancelSettlementPayment,
       recordDirectPayment,
       markChangeReturned,
     }),
@@ -629,6 +851,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       updateExpense,
       deleteExpense,
       toggleSettlementPaid,
+      submitSettlementPayment,
+      confirmSettlementPayment,
+      cancelSettlementPayment,
       recordDirectPayment,
       markChangeReturned,
     ],
