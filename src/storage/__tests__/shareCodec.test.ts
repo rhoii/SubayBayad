@@ -42,6 +42,20 @@ describe('shareCodec', () => {
     if (decodedLegacy.ok) {
       expect(decodedLegacy.group).toEqual(demo);
     }
+
+    const v3Compact = encodeSharePayload(demo, 'https://subaybayad.vercel.app/', { compact: true });
+    expect(v3Compact.token.startsWith('~')).toBe(true);
+    expect(v3Compact.token.length).toBeLessThan(v2.token.length);
+
+    const decodedV3 = decodeSharePayload(v3Compact.token);
+    expect(decodedV3.ok).toBe(true);
+    if (decodedV3.ok) {
+      expect(decodedV3.group.name).toBe(demo.name);
+      expect(decodedV3.group.expenses.length).toBe(demo.expenses.length);
+      expect(calculateSettlements(calculateBalances(decodedV3.group)).length).toBe(
+        calculateSettlements(calculateBalances(demo)).length,
+      );
+    }
   });
 
   it('preserves Unicode, Filipino characters, emojis, and literal XSS strings safely', () => {

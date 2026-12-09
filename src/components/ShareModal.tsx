@@ -26,7 +26,10 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [includeLinkInSummary, setIncludeLinkInSummary] = useState(false);
 
-  const encoded = useMemo(() => encodeSharePayload(group), [group]);
+  const encoded = useMemo(
+    () => encodeSharePayload(group, undefined, { compact: true }),
+    [group],
+  );
   const chatSummary = useMemo(
     () => generateChatSummary(group, includeLinkInSummary ? encoded.url : undefined),
     [group, includeLinkInSummary, encoded.url],
