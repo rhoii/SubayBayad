@@ -49,8 +49,16 @@ export function NotebookBalancesRows({
     return (
       <div className="book-row-1 items-stretch">
         <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
-        <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[15px] text-[var(--ink-settled)]">
-          Everyone is settled.
+        <div
+          className={`book-baseline flex flex-1 items-end pl-3 pr-8 text-[15px] ${
+            group.participants.length === 0
+              ? 'text-[var(--ink-secondary)]'
+              : 'text-[var(--ink-settled)]'
+          }`}
+        >
+          {group.participants.length === 0
+            ? 'Add people under People to track balances.'
+            : 'Everyone is settled.'}
         </div>
       </div>
     );

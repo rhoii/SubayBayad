@@ -25,23 +25,23 @@ export function ShareView({ token }: ShareViewProps) {
   if (!decoded.ok) {
     return (
       <div className="mx-auto max-w-md py-10">
-        <div className="rounded-xl border border-rose-200 bg-white p-6 text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-rose-100 text-rose-600">
+        <div className="rounded-[6px] border border-[#E08A8A] bg-[#FCFCFA] p-6 text-center shadow-[0_12px_28px_rgba(31,36,51,0.12)]">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-[#E08A8A] bg-[#FCE3E8]/50 text-[#A93A32]">
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-3 text-base font-bold text-slate-900">
+          <h2 className="font-hand mt-3 text-[24px] text-[#1F2433]">
             Could not open link
           </h2>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-[13px] text-[#62666F]">
             {decoded.error}
           </p>
-          <p className="mt-2 font-mono text-[11px] text-slate-400">
+          <p className="mt-2 font-mono text-[11px] text-[#62666F]/70">
             {decoded.code}
           </p>
           <button
             type="button"
             onClick={handleGoToGroups}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-[4px] bg-[#1F4231] px-4 text-[13px] font-medium text-white hover:bg-[#173325]"
           >
             <Home className="h-3.5 w-3.5" aria-hidden="true" />
             Go to Groups

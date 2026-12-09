@@ -80,16 +80,16 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
+      className="no-print fixed inset-0 z-50 flex items-end justify-center bg-[#1F2433]/35 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl border border-slate-200 bg-white shadow-2xl sm:rounded-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-[6px] border border-[#D8D4C8] bg-[#FCFCFA] shadow-[0_14px_34px_rgba(31,36,51,0.22)] sm:rounded-[6px]">
+        <div className="flex items-center justify-between border-b border-[#DCE5F4] px-5 py-3">
           <h2
             id="share-modal-title"
-            className="text-sm font-bold text-slate-900"
+            className="font-hand text-[24px] leading-tight text-[#1F2433]"
           >
             Share {group.name}
           </h2>
@@ -97,18 +97,18 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close share dialog"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded p-1.5 text-[#62666F] transition hover:bg-[#FBF1C7]/60 hover:text-[#1F2433] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2433]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="book-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {/* Share Link */}
           <div className="space-y-2">
             <label
               htmlFor="share-url-input"
-              className="block text-xs font-medium text-slate-700"
+              className="block text-[13px] font-medium text-[#1F2433]"
             >
               Share link
             </label>
@@ -119,12 +119,12 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
                 readOnly
                 value={encoded.url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="h-9 min-w-0 flex-1 truncate rounded-lg border border-slate-300 bg-slate-50 px-3 font-mono text-xs text-slate-600"
+                className="h-10 min-w-0 flex-1 truncate rounded-[4px] border border-[#D8D4C8] bg-[#FAF6EE] px-3 font-mono text-xs text-[#1F2433] focus:border-[#1F2433] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[4px] bg-[#1F4231] px-3.5 text-[13px] font-medium text-white transition hover:bg-[#173325] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4231] focus-visible:ring-offset-1"
               >
                 {copiedLink ? (
                   <>
@@ -141,8 +141,8 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
             </div>
 
             {encoded.isLong && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <div className="flex items-start gap-2 rounded-[4px] border border-[#D8D4C8] bg-[#FBF1C7] p-2.5 text-xs text-[#1F2433]">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A93A32]" aria-hidden="true" />
                 <div className="flex-1">
                   <p>
                     This link is long ({encoded.charLength.toLocaleString()} chars) and may be
@@ -167,7 +167,7 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
                   onClose();
                   openSharePreview(encoded.token);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-[#D8D4C8] bg-[#FCFCFA] px-3 text-[13px] text-[#1F2433] hover:bg-[#FBF1C7]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2433]"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 Preview shared view
@@ -175,7 +175,7 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-[#D8D4C8] bg-[#FCFCFA] px-3 text-[13px] text-[#1F2433] hover:bg-[#FBF1C7]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2433]"
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                 Print
@@ -184,28 +184,28 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
           </div>
 
           {/* Text Summary */}
-          <div className="space-y-2 border-t border-slate-200 pt-4">
+          <div className="space-y-2 border-t border-[#DCE5F4] pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="chat-summary-text"
-                className="text-xs font-medium text-slate-700"
+                className="text-[13px] font-medium text-[#1F2433]"
               >
                 Text summary
               </label>
               <div className="flex items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-[#62666F]">
                   <input
                     type="checkbox"
                     checked={includeLinkInSummary}
                     onChange={(e) => setIncludeLinkInSummary(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-400 accent-emerald-600 focus:ring-emerald-500"
+                    className="h-3.5 w-3.5 accent-[#1F4231]"
                   />
                   Include link
                 </label>
                 <button
                   type="button"
                   onClick={handleCopySummary}
-                  className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex h-8 items-center gap-1 rounded-[4px] border border-[#D8D4C8] bg-[#FCFCFA] px-2.5 text-xs font-medium text-[#1F2433] hover:bg-[#FBF1C7]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2433]"
                 >
                   {copiedSummary ? (
                     <>
@@ -226,7 +226,7 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
               readOnly
               rows={7}
               value={chatSummary}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800"
+              className="book-scroll w-full rounded-[4px] border border-[#D8D4C8] bg-[#FAF6EE] p-3 font-mono text-xs text-[#1F2433] focus:border-[#1F2433] focus:outline-none"
             />
           </div>
         </div>

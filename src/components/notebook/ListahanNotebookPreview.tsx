@@ -909,6 +909,14 @@ export function ListahanNotebookPreview() {
         </div>
 
         {/* Full Group Index Lines */}
+        {visibleGroups.length === 0 && (
+          <div className="book-row-1 items-stretch">
+            <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
+            <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[14px] text-[var(--ink-secondary)]">
+              No groups yet. Name your first group below.
+            </div>
+          </div>
+        )}
         {visibleGroups.map((grp) => {
           const grpBalances = calculateBalances(grp);
           const grpTransfers = calculateSettlements(grpBalances);
@@ -1323,6 +1331,14 @@ export function ListahanNotebookPreview() {
           <div className="flex-1" />
         </div>
 
+        {group.participants.length === 0 && (
+          <div className="book-row-1 items-stretch">
+            <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
+            <div className="book-baseline flex flex-1 items-end px-3 text-[14px] text-[var(--ink-secondary)]">
+              No people yet. Add your barkada below.
+            </div>
+          </div>
+        )}
         {group.participants.map((person) => {
               const refs = countParticipantExpenseRefs(group, person.id);
               const isAddingPm = interactive && addingMethodFor === person.id;
@@ -1484,7 +1500,7 @@ export function ListahanNotebookPreview() {
   };
 
   return (
-    <div className="book-desk flex min-h-screen flex-col items-center justify-center overflow-x-hidden px-2 py-3 md:h-screen md:overflow-hidden md:px-6 md:py-4">
+    <div className="book-desk flex min-h-screen flex-col items-center justify-center overflow-x-hidden px-2 py-3 md:h-screen md:overflow-hidden md:py-4 md:pl-32 md:pr-6 lg:pl-36 xl:px-6">
       <input
         ref={fileInputRef}
         type="file"
@@ -1900,7 +1916,7 @@ export function ListahanNotebookPreview() {
                           setEditingExpense(null);
                           setEditorOpen(true);
                         }}
-                        className="flex h-10 w-full items-center justify-center gap-1.5 rounded bg-[var(--ink-link)] text-[14px] font-semibold text-white"
+                        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-[4px] bg-[#1F4231] text-[14px] font-medium text-white transition active:bg-[#173325]"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         Add expense

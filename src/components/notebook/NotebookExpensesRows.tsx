@@ -48,7 +48,9 @@ export function NotebookExpensesRows({
         <div className="book-row-1 items-stretch">
           <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
           <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[15px] text-[var(--ink-secondary)]">
-            No expenses yet. Add your first.
+            {group.participants.length === 0
+              ? 'Add people first under People, then log your first expense.'
+              : 'No expenses yet. Add your first.'}
           </div>
         </div>
       ) : (
@@ -101,7 +103,7 @@ export function NotebookExpensesRows({
                         type="button"
                         onClick={() => onEditExpense(exp)}
                         aria-label={`Edit ${exp.title}`}
-                        className="rounded p-0.5 text-[var(--ink-main)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
+                        className="rounded p-1.5 -m-1 text-[var(--ink-main)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -109,7 +111,7 @@ export function NotebookExpensesRows({
                         type="button"
                         onClick={() => onDeleteExpense(exp)}
                         aria-label={`Delete ${exp.title}`}
-                        className="rounded p-0.5 text-[var(--ink-unpaid)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-unpaid)]"
+                        className="rounded p-1.5 -m-1 text-[var(--ink-unpaid)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-unpaid)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
