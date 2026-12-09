@@ -30,6 +30,20 @@ describe('shareCodec', () => {
     expect(calculateSettlements(calculateBalances(decoded.group))).toEqual(beforeSettlements);
   });
 
+  it('produces much shorter links than legacy v1 JSON while keeping v1 links readable', () => {
+    const demo = createDemoGroup();
+    const v2 = encodeSharePayload(demo, 'https://subaybayad.app/');
+    const legacyV1Token = compressToEncodedURIComponent(JSON.stringify({ v: 1, g: demo }));
+
+    expect(v2.token.length).toBeLessThan(legacyV1Token.length * 0.7);
+
+    const decodedLegacy = decodeSharePayload(legacyV1Token);
+    expect(decodedLegacy.ok).toBe(true);
+    if (decodedLegacy.ok) {
+      expect(decodedLegacy.group).toEqual(demo);
+    }
+  });
+
   it('preserves Unicode, Filipino characters, emojis, and literal XSS strings safely', () => {
     const demo = createDemoGroup();
     demo.name = 'Niño’s Café 🌴₱ <img src=x onerror=alert(1)>';

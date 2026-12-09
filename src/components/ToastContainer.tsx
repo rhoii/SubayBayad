@@ -8,30 +8,30 @@ export function ToastContainer() {
 
   return (
     <div
-      className="no-print fixed bottom-4 left-1/2 z-50 flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 flex-col gap-2"
+      className="no-print fixed bottom-4 left-1/2 z-50 flex w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 flex-col gap-2 md:left-auto md:right-5 md:translate-x-0"
       aria-live="polite"
       aria-atomic="false"
     >
       {toasts.map((toast) => {
         const toneStyles =
           toast.tone === 'error'
-            ? 'border-rose-300 bg-rose-950 text-rose-50'
+            ? 'border-[#E08A8A] bg-[#FCFCFA] text-[#A93A32]'
             : toast.tone === 'warning'
-              ? 'border-amber-300 bg-amber-950 text-amber-50'
-              : 'border-slate-700 bg-slate-900 text-white';
+              ? 'border-[#D8D4C8] bg-[#FBF1C7] text-[#1F2433]'
+              : 'border-[#D8D4C8] bg-[#FCFCFA] text-[#1F2433]';
 
         return (
           <div
             key={toast.id}
             role="status"
-            className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs font-medium shadow-lg ${toneStyles}`}
+            className={`flex items-center justify-between gap-3 rounded-[6px] border px-4 py-2 text-[13px] shadow-[0_8px_20px_rgba(31,36,51,0.16)] ${toneStyles}`}
           >
             <p className="flex-1 break-words">{toast.message}</p>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="rounded p-0.5 opacity-70 transition hover:opacity-100"
+              className="rounded p-0.5 text-[#62666F] transition hover:text-[#1F2433]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

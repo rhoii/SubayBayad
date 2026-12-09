@@ -32,6 +32,7 @@ import {
   type SplitMode,
 } from '../domain/types';
 import { createId } from '../utils/id';
+import { NotebookSelect } from './NotebookSelect';
 
 interface InlineExpenseFormProps {
   group: ExpenseGroup;
@@ -618,18 +619,15 @@ export function InlineExpenseForm({
             >
               Paid by
             </label>
-            <select
+            <NotebookSelect
               id="inline-exp-payer"
+              ariaLabel="Paid by"
               value={singlePayerId}
-              onChange={(e) => setSinglePayerId(e.target.value)}
-              className="font-hand min-w-0 flex-1 bg-transparent text-[16px] text-[var(--ink-main)] focus:outline-none"
-            >
-              {group.participants.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              options={group.participants.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={setSinglePayerId}
+              className="flex-1"
+              triggerClassName="font-hand text-[16px]"
+            />
           </div>
         </div>
       )}
@@ -914,9 +912,9 @@ export function InlineExpenseForm({
       {/* MORE OPTIONS: Split equally, Shared fee, Exact, Percent, Shares, Itemized, Date, Category, Multiple payers */}
       {showMore && (
         <>
-          <div className="book-row-1 items-stretch">
+          <div className="flex min-h-[32px] items-stretch">
             <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-            <div className="book-baseline flex flex-1 items-end gap-3 overflow-x-auto px-3 text-[13px]">
+            <div className="book-baseline flex min-w-0 flex-1 flex-wrap items-end gap-x-3 gap-y-1 px-3 pt-1 text-[13px]">
               <button
                 type="button"
                 onClick={() => setFormMode('different_orders')}
@@ -1237,9 +1235,9 @@ export function InlineExpenseForm({
             </>
           )}
 
-          <div className="book-row-1 items-stretch">
+          <div className="flex min-h-[32px] items-stretch">
             <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-            <div className="book-baseline flex flex-1 items-end justify-between gap-3 px-3 text-[13px]">
+            <div className="book-baseline flex min-w-0 flex-1 flex-wrap items-end justify-between gap-x-3 gap-y-1 px-3 pt-1 text-[13px]">
               <label className="flex items-baseline gap-2 text-[var(--ink-secondary)]">
                 <span>Date</span>
                 <input
@@ -1249,20 +1247,18 @@ export function InlineExpenseForm({
                   className="bg-transparent text-[var(--ink-main)] focus:outline-none"
                 />
               </label>
-              <label className="flex items-baseline gap-2 text-[var(--ink-secondary)]">
-                <span>Category</span>
-                <select
+              <div className="flex items-baseline gap-2 text-[var(--ink-secondary)]">
+                <label htmlFor="inline-exp-category">Category</label>
+                <NotebookSelect
+                  id="inline-exp-category"
+                  ariaLabel="Category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-                  className="bg-transparent text-[var(--ink-main)] focus:outline-none"
-                >
-                  {EXPENSE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={EXPENSE_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                  onChange={(val) => setCategory(val as ExpenseCategory)}
+                  className="w-28"
+                  triggerClassName="text-[13px]"
+                />
+              </div>
             </div>
           </div>
 
@@ -1329,8 +1325,8 @@ export function InlineExpenseForm({
           </div>
         )}
 
-      {/* Cancel and Save */}
-      <div className="book-row-1 items-stretch">
+      {/* Cancel and Save (sticky opaque footer so always reachable on long forms without bleed-through) */}
+      <div className="book-row-1 sticky bottom-0 z-10 items-stretch border-t border-[var(--rule-line)] bg-[var(--paper-bg)]">
         <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
         <div className="book-baseline flex flex-1 items-end justify-end gap-4 px-3 text-[14px]">
           <button
