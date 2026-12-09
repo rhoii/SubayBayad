@@ -19,8 +19,23 @@ Expense splitter for barkada trips, group dinners, and shared bills, styled like
 ### Two-page notebook
 ![Open notebook spread](docs/screenshots/spread.png)
 
+### Interactive walkthrough
+![Interactive 4-step walkthrough guide](docs/screenshots/walkthrough.png)
+
+### All groups & bookmark tabs
+![All groups index with bookmark stars](docs/screenshots/all-groups.png)
+
 ### Adding an expense & tracking cash
 ![Add expense with cash and change tracking](docs/screenshots/add-expense.png)
+
+### Draggable 3D page flip
+![Mid-turn 3D spring page flip](docs/screenshots/page-flip.png)
+
+### Tear-out delete with Undo
+![Torn-out group page](docs/screenshots/tear-out.png)
+
+### Compact shareable link
+![Share link modal](docs/screenshots/share-link.png)
 
 ### Mobile view
 <img src="docs/screenshots/mobile.png" alt="Mobile view" width="320" />
