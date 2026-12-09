@@ -11,7 +11,7 @@ import {
 import type { ExpenseGroup } from '../../domain/types';
 import { useAppState } from '../../state/AppStateContext';
 import { exportGroupToJson } from '../../storage/localStore';
-import { encodeSharePayload } from '../../storage/shareCodec';
+import { encodeSharePayload, stripPaymentMethods } from '../../storage/shareCodec';
 import { copyToClipboard } from '../../utils/clipboard';
 import { generateChatSummary } from '../../utils/textSummary';
 
@@ -25,14 +25,23 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [includeLinkInSummary, setIncludeLinkInSummary] = useState(false);
+  const [includePaymentDetails, setIncludePaymentDetails] = useState(true);
 
+  const hasPaymentDetails = useMemo(
+    () => group.participants.some((p) => p.paymentMethods.length > 0),
+    [group.participants],
+  );
+  const shareableGroup = useMemo(
+    () => (includePaymentDetails ? group : stripPaymentMethods(group)),
+    [group, includePaymentDetails],
+  );
   const encoded = useMemo(
-    () => encodeSharePayload(group, undefined, { compact: true }),
-    [group],
+    () => encodeSharePayload(shareableGroup, undefined, { compact: true }),
+    [shareableGroup],
   );
   const chatSummary = useMemo(
-    () => generateChatSummary(group, includeLinkInSummary ? encoded.url : undefined),
-    [group, includeLinkInSummary, encoded.url],
+    () => generateChatSummary(shareableGroup, includeLinkInSummary ? encoded.url : undefined),
+    [shareableGroup, includeLinkInSummary, encoded.url],
   );
 
   useEffect(() => {
@@ -139,6 +148,27 @@ export function ShareModal({ group, onClose }: ShareModalProps) {
                 )}
               </button>
             </div>
+
+            {hasPaymentDetails && (
+              <label className="inline-flex cursor-pointer items-center gap-2 pt-0.5 text-[12px] text-[#1F2433]">
+                <input
+                  type="checkbox"
+                  checked={includePaymentDetails}
+                  onChange={(e) => setIncludePaymentDetails(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#1F4231]"
+                />
+                <span>Include payment details (GCash, Maya, bank)</span>
+              </label>
+            )}
+
+            <p className="text-[12px] text-[#62666F]">
+              Anyone with this link can view all expenses and balances in this group
+              {hasPaymentDetails && includePaymentDetails
+                ? ', including payment account details.'
+                : hasPaymentDetails
+                  ? '. Payment account details are excluded.'
+                  : '.'}
+            </p>
 
             {encoded.isLong && (
               <div className="flex items-start gap-2 rounded-[4px] border border-[#D8D4C8] bg-[#FBF1C7] p-2.5 text-xs text-[#1F2433]">

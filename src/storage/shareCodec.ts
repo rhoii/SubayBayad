@@ -14,6 +14,8 @@ import {
 
 export const SHARE_HASH_PREFIX = '#s=';
 export const LONG_URL_THRESHOLD = 4000;
+export const MAX_SHARE_TOKEN_LENGTH = 32_768;
+export const MAX_DECOMPRESSED_JSON_LENGTH = 262_144;
 
 export interface EncodeShareResult {
   token: string;
@@ -24,6 +26,7 @@ export interface EncodeShareResult {
 
 export type DecodeErrorCode =
   | 'EMPTY'
+  | 'PAYLOAD_TOO_LARGE'
   | 'DECOMPRESS_FAILED'
   | 'INVALID_JSON'
   | 'UNSUPPORTED_VERSION'
@@ -34,16 +37,31 @@ export type DecodeShareResult =
   | { ok: false; code: DecodeErrorCode; error: string };
 
 /**
+ * Returns a shallow copy of the group with all participant payment methods removed.
+ */
+export function stripPaymentMethods(group: ExpenseGroup): ExpenseGroup {
+  return {
+    ...group,
+    participants: group.participants.map((p) => ({
+      ...p,
+      paymentMethods: [],
+    })),
+  };
+}
+
+/**
  * Encodes an ExpenseGroup into a compact, versioned, URL-safe token & full link.
  */
 export function encodeSharePayload(
   group: ExpenseGroup,
   baseUrl?: string,
-  options?: { compact?: boolean },
+  options?: { compact?: boolean; includePaymentDetails?: boolean },
 ): EncodeShareResult {
+  const sourceGroup =
+    options?.includePaymentDetails === false ? stripPaymentMethods(group) : group;
   const token = options?.compact
-    ? packGroupV3Binary(group)
-    : compressToEncodedURIComponent(JSON.stringify([2, packGroupV2(group)]));
+    ? packGroupV3Binary(sourceGroup)
+    : compressToEncodedURIComponent(JSON.stringify([2, packGroupV2(sourceGroup)]));
 
   const originPath =
     baseUrl ??
@@ -81,6 +99,14 @@ export function decodeSharePayload(token: string): DecodeShareResult {
       ok: false,
       code: 'EMPTY',
       error: 'The split-bill link is empty or missing its data.',
+    };
+  }
+
+  if (trimmed.length > MAX_SHARE_TOKEN_LENGTH) {
+    return {
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      error: 'This split-bill link is too large to open safely.',
     };
   }
 
@@ -125,6 +151,14 @@ export function decodeSharePayload(token: string): DecodeShareResult {
         ok: false,
         code: 'DECOMPRESS_FAILED',
         error: 'This split-bill link looks incomplete or corrupted.',
+      };
+    }
+
+    if (decompressed.length > MAX_DECOMPRESSED_JSON_LENGTH) {
+      return {
+        ok: false,
+        code: 'PAYLOAD_TOO_LARGE',
+        error: 'This split-bill link expands beyond the safe size limit.',
       };
     }
 
@@ -181,6 +215,24 @@ export function decodeSharePayload(token: string): DecodeShareResult {
         ok: false,
         code: 'SCHEMA_INVALID',
         error: 'This split-bill link contains inconsistent expense totals or participants.',
+      };
+    }
+  }
+  for (const s of group.settlementsPaid) {
+    if (!participantIds.has(s.fromParticipantId) || !participantIds.has(s.toParticipantId)) {
+      return {
+        ok: false,
+        code: 'SCHEMA_INVALID',
+        error: 'This split-bill link references unknown participants in settlements.',
+      };
+    }
+  }
+  for (const dp of group.directPayments ?? []) {
+    if (!participantIds.has(dp.fromParticipantId) || !participantIds.has(dp.toParticipantId)) {
+      return {
+        ok: false,
+        code: 'SCHEMA_INVALID',
+        error: 'This split-bill link references unknown participants in cash payments.',
       };
     }
   }

@@ -2,10 +2,13 @@ import { compressToEncodedURIComponent } from 'lz-string';
 import { describe, expect, it } from 'vitest';
 import { calculateBalances, calculateSettlements } from '../../domain/settlementEngine';
 import { createDemoGroup } from '../demoData';
+import { importGroupFromJson, MAX_IMPORT_JSON_BYTES } from '../localStore';
 import {
   decodeSharePayload,
   encodeSharePayload,
   extractShareTokenFromHash,
+  MAX_DECOMPRESSED_JSON_LENGTH,
+  MAX_SHARE_TOKEN_LENGTH,
 } from '../shareCodec';
 
 describe('shareCodec', () => {
@@ -125,5 +128,65 @@ describe('shareCodec', () => {
     expect(extractShareTokenFromHash('')).toBeNull();
     expect(extractShareTokenFromHash('#other')).toBeNull();
     expect(extractShareTokenFromHash('#s=abc123')).toBe('abc123');
+  });
+
+  it('rejects oversized share tokens, decompression bombs, unknown settlement refs, and oversized JSON imports', () => {
+    const oversizedToken = 'A'.repeat(MAX_SHARE_TOKEN_LENGTH + 1);
+    expect(decodeSharePayload(oversizedToken)).toMatchObject({
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+
+    const bombToken = compressToEncodedURIComponent('x'.repeat(MAX_DECOMPRESSED_JSON_LENGTH + 10));
+    expect(decodeSharePayload(bombToken)).toMatchObject({
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+
+    // Tampered v3 binary with pCount = 99 (> 50 max)
+    const badBinary = '~' + btoa(String.fromCharCode(3, 0, 0, 1, 65, 99)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    expect(decodeSharePayload(badBinary).ok).toBe(false);
+
+    // Unknown participant in settlementsPaid
+    const demo = createDemoGroup();
+    const badSettlementGroup = {
+      ...demo,
+      settlementsPaid: [
+        {
+          key: 'p_missing->p_bea:100',
+          fromParticipantId: 'p_missing',
+          toParticipantId: demo.participants[0]?.id ?? 'p_bea',
+          amountMinor: 100,
+          paidAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    };
+    const badSettlementToken = compressToEncodedURIComponent(
+      JSON.stringify({ v: 1, g: badSettlementGroup }),
+    );
+    expect(decodeSharePayload(badSettlementToken)).toMatchObject({
+      ok: false,
+      code: 'SCHEMA_INVALID',
+    });
+
+    // Oversized JSON import
+    const hugeJson = ' '.repeat(MAX_IMPORT_JSON_BYTES + 1);
+    expect(importGroupFromJson(hugeJson).ok).toBe(false);
+  });
+
+  it('excludes all payment account details when includePaymentDetails is false', () => {
+    const demo = createDemoGroup();
+    expect(demo.participants.some((p) => p.paymentMethods.length > 0)).toBe(true);
+
+    const strippedV3 = encodeSharePayload(demo, 'https://subaybayad.vercel.app/', {
+      compact: true,
+      includePaymentDetails: false,
+    });
+    const decoded = decodeSharePayload(strippedV3.token);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.group.participants.every((p) => p.paymentMethods.length === 0)).toBe(true);
+      expect(decoded.group.expenses.length).toBe(demo.expenses.length);
+    }
   });
 });

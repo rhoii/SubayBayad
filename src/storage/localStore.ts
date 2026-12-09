@@ -5,6 +5,7 @@ import { expenseGroupSchema } from './schemas';
 
 export const GROUPS_STORAGE_KEY = 'subaybayad_groups_v1';
 export const THEME_STORAGE_KEY = 'subaybayad_theme_v1';
+export const MAX_IMPORT_JSON_BYTES = 512_000;
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -72,6 +73,13 @@ export function exportGroupToJson(group: ExpenseGroup): string {
 export function importGroupFromJson(
   raw: string,
 ): { ok: true; group: ExpenseGroup } | { ok: false; error: string } {
+  if (raw.length > MAX_IMPORT_JSON_BYTES) {
+    return {
+      ok: false,
+      error: 'Import file is too large (maximum 500 KB).',
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -96,6 +104,22 @@ export function importGroupFromJson(
       return {
         ok: false,
         error: `Invalid expense "${expense.title}": ${check.errors[0]?.message ?? 'math mismatch'}`,
+      };
+    }
+  }
+  for (const s of result.data.settlementsPaid) {
+    if (!participantIds.has(s.fromParticipantId) || !participantIds.has(s.toParticipantId)) {
+      return {
+        ok: false,
+        error: 'Invalid group data: settlement references unknown participants.',
+      };
+    }
+  }
+  for (const dp of result.data.directPayments ?? []) {
+    if (!participantIds.has(dp.fromParticipantId) || !participantIds.has(dp.toParticipantId)) {
+      return {
+        ok: false,
+        error: 'Invalid group data: cash payment references unknown participants.',
       };
     }
   }

@@ -61,7 +61,7 @@ class ByteReader {
 
   str(): string {
     const len = this.varint();
-    if (this.pos + len > this.bytes.length) throw new Error('EOF');
+    if (len > 1024 || this.pos + len > this.bytes.length) throw new Error('EOF');
     const slice = this.bytes.subarray(this.pos, this.pos + len);
     this.pos += len;
     return textDecoder.decode(slice);
@@ -212,10 +212,12 @@ export function unpackGroupV3Binary(token: string): unknown {
   const isoStub = '2026-01-01T00:00:00.000Z';
 
   const pCount = r.varint();
+  if (pCount > 50) throw new Error('BOUNDS_EXCEEDED');
   const participants: ExpenseGroup['participants'] = [];
   for (let i = 0; i < pCount; i += 1) {
     const pname = r.str();
     const pmCount = r.varint();
+    if (pmCount > 10) throw new Error('BOUNDS_EXCEEDED');
     const paymentMethods: ExpenseGroup['participants'][number]['paymentMethods'] = [];
     for (let j = 0; j < pmCount; j += 1) {
       const pmMeta = r.byte();
@@ -237,6 +239,7 @@ export function unpackGroupV3Binary(token: string): unknown {
   const getPid = (idx: number) => participants[idx]?.id ?? '';
 
   const eCount = r.varint();
+  if (eCount > 500) throw new Error('BOUNDS_EXCEEDED');
   const expenses: ExpenseGroup['expenses'] = [];
   for (let i = 0; i < eCount; i += 1) {
     const eMeta = r.byte();
@@ -250,12 +253,14 @@ export function unpackGroupV3Binary(token: string): unknown {
     const totalMinor = r.varint();
 
     const pbCount = r.varint();
+    if (pbCount > 50) throw new Error('BOUNDS_EXCEEDED');
     const paidBy = [];
     for (let j = 0; j < pbCount; j += 1) {
       paidBy.push({ participantId: getPid(r.varint()), amountMinor: r.varint() });
     }
 
     const sCount = r.varint();
+    if (sCount > 50) throw new Error('BOUNDS_EXCEEDED');
     const splits = [];
     for (let j = 0; j < sCount; j += 1) {
       const sMeta = r.varint();
@@ -273,11 +278,13 @@ export function unpackGroupV3Binary(token: string): unknown {
     let items: ExpenseGroup['expenses'][number]['items'];
     if (optMask & 1) {
       const itCount = r.varint();
+      if (itCount > 200) throw new Error('BOUNDS_EXCEEDED');
       items = [];
       for (let j = 0; j < itCount; j += 1) {
         const itName = r.str();
         const itAmount = r.varint();
         const aCount = r.varint();
+        if (aCount > 50) throw new Error('BOUNDS_EXCEEDED');
         const assignedParticipantIds = [];
         for (let k = 0; k < aCount; k += 1) {
           assignedParticipantIds.push(getPid(r.varint()));
@@ -298,6 +305,7 @@ export function unpackGroupV3Binary(token: string): unknown {
     let cashPayments: ExpenseGroup['expenses'][number]['cashPayments'];
     if (optMask & 16) {
       const cpCount = r.varint();
+      if (cpCount > 50) throw new Error('BOUNDS_EXCEEDED');
       cashPayments = [];
       for (let j = 0; j < cpCount; j += 1) {
         const cpMeta = r.varint();

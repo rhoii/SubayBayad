@@ -13,7 +13,7 @@ export function allocateByWeights(
 ): Record<string, number> {
   const result: Record<string, number> = {};
   if (entries.length === 0) return result;
-  if (totalMinor === 0) {
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0) {
     for (const e of entries) {
       result[e.id] = 0;
     }
@@ -26,20 +26,28 @@ export function allocateByWeights(
 
   // Use exact BigInt weights directly for integers (equal, bps, itemized subtotals)
   // to avoid precision loss on very large minor amounts; scale only for fractional weights.
+  // Merge duplicate IDs by summing their weights so sum(allocated) === totalMinor always holds.
   const SCALE = 10_000;
-  const scaled = entries.map((e) => {
-    if (!Number.isFinite(e.weight) || e.weight <= 0) {
-      return { id: e.id, intWeight: 0n };
+  const mergedWeights = new Map<string, bigint>();
+  for (const e of entries) {
+    let intWeight = 0n;
+    if (Number.isFinite(e.weight) && e.weight > 0) {
+      if (allIntegerWeights) {
+        intWeight = BigInt(Math.trunc(e.weight));
+      } else {
+        const scaledVal = Math.round(e.weight * SCALE);
+        intWeight = Number.isSafeInteger(scaledVal)
+          ? BigInt(scaledVal)
+          : BigInt(Math.trunc(e.weight)) * BigInt(SCALE);
+      }
     }
-    if (allIntegerWeights) {
-      return { id: e.id, intWeight: BigInt(Math.trunc(e.weight)) };
-    }
-    const scaledVal = Math.round(e.weight * SCALE);
-    if (!Number.isSafeInteger(scaledVal)) {
-      return { id: e.id, intWeight: BigInt(Math.trunc(e.weight)) * BigInt(SCALE) };
-    }
-    return { id: e.id, intWeight: BigInt(scaledVal) };
-  });
+    mergedWeights.set(e.id, (mergedWeights.get(e.id) ?? 0n) + intWeight);
+  }
+
+  const scaled = Array.from(mergedWeights.entries()).map(([id, intWeight]) => ({
+    id,
+    intWeight,
+  }));
 
   const totalWeight = scaled.reduce((acc, item) => acc + item.intWeight, 0n);
   if (totalWeight <= 0n) {
@@ -171,7 +179,19 @@ export function validateExpense(
   // Validate splits according to mode
   switch (expense.splitMode) {
     case 'equal': {
-      const included = expense.splits.filter((s) => s.value > 0);
+      const seen = new Set<string>();
+      const included = [];
+      for (const s of expense.splits) {
+        if (seen.has(s.participantId)) {
+          errors.push({ field: 'splits', message: 'Duplicate participant in equal split.' });
+        }
+        seen.add(s.participantId);
+        if (!Number.isFinite(s.value) || s.value < 0) {
+          errors.push({ field: 'splits', message: 'Equal split values must be non-negative.' });
+        } else if (s.value > 0) {
+          included.push(s);
+        }
+      }
       if (included.length === 0) {
         errors.push({ field: 'splits', message: 'Select at least one participant to split with.' });
       }

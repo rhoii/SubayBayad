@@ -133,7 +133,9 @@ export function parseOrderExpression(
     if (!p) return null;
     const val = parseMajorToMinor(p, currency);
     if (val === null) return null;
-    sum += val;
+    const next = sum + val;
+    if (!Number.isSafeInteger(next) || next > MAX_AMOUNT_MINOR) return null;
+    sum = next;
   }
   return sum;
 }

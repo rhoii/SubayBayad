@@ -17,7 +17,7 @@ export function generateSettlementKey(
  * Conservation property: sum(netBalanceMinor) === 0 for any group with valid expenses.
  */
 export function calculateBalances(group: ExpenseGroup): ParticipantBalance[] {
-  const participantIds = group.participants.map((p) => p.id);
+  const participantIds = Array.from(new Set(group.participants.map((p) => p.id)));
   const paidMap: Record<string, number> = {};
   const owedMap: Record<string, number> = {};
 

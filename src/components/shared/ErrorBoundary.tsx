@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface ErrorBoundaryProps {
@@ -23,8 +23,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error('SubayBayad ErrorBoundary caught error:', error, errorInfo);
+  public componentDidCatch(error: Error): void {
+    console.error('SubayBayad ErrorBoundary:', error.message);
   }
 
   private handleReload = (): void => {
