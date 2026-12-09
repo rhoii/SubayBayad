@@ -7,9 +7,11 @@ Expense splitter for barkada trips, group dinners, and shared bills, styled like
 ## What it does
 
 - **Balances & expenses side by side**: Open a group to see who owes whom on the left page and the expense ledger on the right page.
+- **Draggable physics page flip & tear-out**: Drag across the spread, click a bookmark tab, or use `ArrowLeft`/`ArrowRight` to turn pages; drag the top-right corner or use **Tear out** to remove a group with an 8-second **Undo**.
 - **Quick food order entry**: Enter each person's order (supports `+` math like `95+39`), split equally, or use exact, percentage, shares, and itemized splits.
 - **Cash & change tracking**: Record cash handed to the payer (`Friends gave me cash`) and track change still owed or already returned.
-- **Shareable links (`#s=...`)**: Compresses the group into a URL hash so anyone can view what they owe and where to pay (GCash, Maya, bank) without an account or backend.
+- **Interactive walkthrough**: A 4-step **Guide** walks through groups, people, expenses, and sharing on first open and can be replayed anytime.
+- **Compact shareable links (`#s=~...`)**: Binary-packs the group into a short URL hash so anyone can view what they owe and where to pay (GCash, Maya, bank) without an account or backend.
 - **Local-first**: Saves groups in `localStorage` with JSON export and import.
 
 ## Screenshots
@@ -46,9 +48,9 @@ npm run check       # Run all checks + build
 
 ```text
 src/
-  components/   Notebook UI, expense form, share modal, dialogs
+  components/   Notebook UI, custom selects, walkthrough tour, expense form, share modal
   domain/       Currency math, split calculator, settlement engine
   state/        React context and app state provider
-  storage/      localStorage persistence, Zod schemas, #s= link codec
-  utils/        Clipboard, date formatting, IDs, text summaries
+  storage/      localStorage persistence, Zod schemas, compact #s= link codec
+  utils/        Spring physics, clipboard, date formatting, IDs, text summaries
 ```
