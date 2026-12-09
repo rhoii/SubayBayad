@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseOrderExpression } from '../../domain/currency';
 import type { Expense, ExpenseGroup } from '../../domain/types';
-import { InlineExpenseForm } from '../InlineExpenseForm';
+import { InlineExpenseForm } from '../notebook/InlineExpenseForm';
 
 const TEST_GROUP: ExpenseGroup = {
   id: 'g1',

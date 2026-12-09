@@ -6,9 +6,9 @@ import {
   type Participant,
   type PaymentMethod,
   type PaymentMethodType,
-} from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
-import { createId } from '../utils/id';
+} from '../../domain/types';
+import { useAppState } from '../../state/AppStateContext';
+import { createId } from '../../utils/id';
 
 interface ParticipantsPanelProps {
   group: ExpenseGroup;

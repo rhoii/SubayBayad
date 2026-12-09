@@ -8,12 +8,12 @@ import {
   Printer,
   X,
 } from 'lucide-react';
-import type { ExpenseGroup } from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
-import { exportGroupToJson } from '../storage/localStore';
-import { encodeSharePayload } from '../storage/shareCodec';
-import { copyToClipboard } from '../utils/clipboard';
-import { generateChatSummary } from '../utils/textSummary';
+import type { ExpenseGroup } from '../../domain/types';
+import { useAppState } from '../../state/AppStateContext';
+import { exportGroupToJson } from '../../storage/localStore';
+import { encodeSharePayload } from '../../storage/shareCodec';
+import { copyToClipboard } from '../../utils/clipboard';
+import { generateChatSummary } from '../../utils/textSummary';
 
 interface ShareModalProps {
   group: ExpenseGroup;

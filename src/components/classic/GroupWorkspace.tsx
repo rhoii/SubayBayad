@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { ArrowLeft, Share2 } from 'lucide-react';
-import { formatMinor } from '../domain/currency';
-import { calculateGroupTotalMinor } from '../domain/settlementEngine';
-import type { Expense, ExpenseGroup } from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
+import { formatMinor } from '../../domain/currency';
+import { calculateGroupTotalMinor } from '../../domain/settlementEngine';
+import type { Expense, ExpenseGroup } from '../../domain/types';
+import { useAppState } from '../../state/AppStateContext';
 import { ExpenseEditor } from './ExpenseEditor';
 import { ExpenseList } from './ExpenseList';
 import { ParticipantsPanel } from './ParticipantsPanel';

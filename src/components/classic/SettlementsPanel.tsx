@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy } from 'lucide-react';
-import { formatMinor } from '../domain/currency';
-import { calculateBalances, calculateSettlements } from '../domain/settlementEngine';
-import type { ExpenseGroup } from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
-import { copyToClipboard } from '../utils/clipboard';
+import { formatMinor } from '../../domain/currency';
+import { calculateBalances, calculateSettlements } from '../../domain/settlementEngine';
+import type { ExpenseGroup } from '../../domain/types';
+import { useAppState } from '../../state/AppStateContext';
+import { copyToClipboard } from '../../utils/clipboard';
 
 interface SettlementsPanelProps {
   group: ExpenseGroup;

@@ -6,8 +6,8 @@ import type { ExpenseGroup } from '../../domain/types';
 import { AppStateProvider } from '../../state/AppStateProvider';
 import { encodeSharePayload, SHARE_HASH_PREFIX } from '../../storage/shareCodec';
 import { GROUPS_STORAGE_KEY } from '../../storage/localStore';
-import { ListahanNotebookPreview } from '../ListahanNotebookPreview';
-import { ToastContainer } from '../ToastContainer';
+import { ListahanNotebookPreview } from '../notebook/ListahanNotebookPreview';
+import { ToastContainer } from '../shared/ToastContainer';
 
 function makeGroup(
   id: string,

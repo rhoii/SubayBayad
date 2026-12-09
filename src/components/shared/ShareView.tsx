@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Download, Home, Printer } from 'lucide-react';
-import { formatMinor } from '../domain/currency';
-import { calculateBalances, calculateGroupTotalMinor } from '../domain/settlementEngine';
-import { calculateExpenseShares } from '../domain/splitCalculator';
-import { useAppState } from '../state/AppStateContext';
-import { decodeSharePayload } from '../storage/shareCodec';
-import { formatShortDate } from '../utils/formatDate';
-import { SettlementsPanel } from './SettlementsPanel';
+import { formatMinor } from '../../domain/currency';
+import { calculateBalances, calculateGroupTotalMinor } from '../../domain/settlementEngine';
+import { calculateExpenseShares } from '../../domain/splitCalculator';
+import { useAppState } from '../../state/AppStateContext';
+import { decodeSharePayload } from '../../storage/shareCodec';
+import { formatShortDate } from '../../utils/formatDate';
+import { SettlementsPanel } from '../classic/SettlementsPanel';
 
 interface ShareViewProps {
   token: string;

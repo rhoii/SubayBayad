@@ -7,12 +7,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { CURRENCY_LIST, formatMinor } from '../domain/currency';
-import { calculateGroupTotalMinor } from '../domain/settlementEngine';
-import type { CurrencyCode, ExpenseGroup } from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
-import { exportGroupToJson } from '../storage/localStore';
-import { ConfirmDialog } from './ConfirmDialog';
+import { CURRENCY_LIST, formatMinor } from '../../domain/currency';
+import { calculateGroupTotalMinor } from '../../domain/settlementEngine';
+import type { CurrencyCode, ExpenseGroup } from '../../domain/types';
+import { useAppState } from '../../state/AppStateContext';
+import { exportGroupToJson } from '../../storage/localStore';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 
 export function Dashboard() {
   const {

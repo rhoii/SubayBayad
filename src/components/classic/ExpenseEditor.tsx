@@ -5,12 +5,12 @@ import {
   formatMinor,
   minorToInputString,
   parseMajorToMinor,
-} from '../domain/currency';
+} from '../../domain/currency';
 import {
   calculateExpenseShares,
   computeItemizedTotalMinor,
   validateExpense,
-} from '../domain/splitCalculator';
+} from '../../domain/splitCalculator';
 import {
   EXPENSE_CATEGORIES,
   type Expense,
@@ -20,8 +20,8 @@ import {
   type ReceiptItem,
   type SplitInput,
   type SplitMode,
-} from '../domain/types';
-import { createId } from '../utils/id';
+} from '../../domain/types';
+import { createId } from '../../utils/id';
 
 interface ExpenseEditorProps {
   group: ExpenseGroup;

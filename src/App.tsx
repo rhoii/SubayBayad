@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Receipt } from 'lucide-react';
-import { Dashboard } from './components/Dashboard';
-import { GroupWorkspace } from './components/GroupWorkspace';
-import { ListahanNotebookPreview } from './components/ListahanNotebookPreview';
-import { SettlementsPanel } from './components/SettlementsPanel';
-import { ShareModal } from './components/ShareModal';
-import { ShareView } from './components/ShareView';
-import { ToastContainer } from './components/ToastContainer';
+import { Dashboard } from './components/classic/Dashboard';
+import { GroupWorkspace } from './components/classic/GroupWorkspace';
+import { SettlementsPanel } from './components/classic/SettlementsPanel';
+import { ListahanNotebookPreview } from './components/notebook/ListahanNotebookPreview';
+import { ShareModal } from './components/shared/ShareModal';
+import { ShareView } from './components/shared/ShareView';
+import { ToastContainer } from './components/shared/ToastContainer';
 import { useAppState } from './state/AppStateContext';
 import { AppStateProvider } from './state/AppStateProvider';
 

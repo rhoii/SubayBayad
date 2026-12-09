@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { formatMinor } from '../domain/currency';
+import { formatMinor } from '../../domain/currency';
 import {
   EXPENSE_CATEGORIES,
   type Expense,
   type ExpenseCategory,
   type ExpenseGroup,
-} from '../domain/types';
-import { formatShortDate } from '../utils/formatDate';
-import { ConfirmDialog } from './ConfirmDialog';
+} from '../../domain/types';
+import { formatShortDate } from '../../utils/formatDate';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 
 interface ExpenseListProps {
   group: ExpenseGroup;

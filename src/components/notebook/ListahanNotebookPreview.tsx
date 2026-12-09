@@ -9,29 +9,17 @@ import {
 } from 'react';
 import {
   ArrowLeft,
-  Check,
-  Copy,
   MoreHorizontal,
-  Pencil,
   Plus,
   Star,
   Trash2,
 } from 'lucide-react';
-import { CURRENCY_LIST, formatMinor, parseOrderExpression } from '../domain/currency';
+import { CURRENCY_LIST, formatMinor } from '../../domain/currency';
 import {
   calculateBalances,
-  calculateGroupTotalMinor,
   calculateSettlements,
-} from '../domain/settlementEngine';
-import { calculateExpenseShares } from '../domain/splitCalculator';
-import {
-  applyTearResistance,
-  decideFlipTarget,
-  decideTearTarget,
-  isSpringSettled,
-  stepSpring,
-  VelocityTracker,
-} from '../utils/pageSpring';
+} from '../../domain/settlementEngine';
+import { buildGroupNotebookContext } from '../../domain/notebookContext';
 import {
   PAYMENT_METHOD_TYPES,
   type CurrencyCode,
@@ -40,39 +28,36 @@ import {
   type Participant,
   type PaymentMethod,
   type PaymentMethodType,
-} from '../domain/types';
-import { useAppState } from '../state/AppStateContext';
-import { exportGroupToJson } from '../storage/localStore';
-import { copyToClipboard } from '../utils/clipboard';
-import { formatShortDate } from '../utils/formatDate';
-import { createId } from '../utils/id';
-import { ConfirmDialog } from './ConfirmDialog';
+} from '../../domain/types';
+import {
+  usePageFlipPhysics,
+  type LeftPageMode,
+} from '../../hooks/usePageFlipPhysics';
+import { useNotebookCover } from '../../hooks/useNotebookCover';
+import { useTearOutPhysics } from '../../hooks/useTearOutPhysics';
+import { useAppState } from '../../state/AppStateContext';
+import { exportGroupToJson } from '../../storage/localStore';
+import {
+  LAST_GROUP_STORAGE_KEY,
+  readStoredString,
+  readStoredTabOrder,
+  TAB_ORDER_STORAGE_KEY,
+  TUTORIAL_SEEN_STORAGE_KEY,
+  writeStoredString,
+} from '../../storage/notebookPrefs';
+import { copyToClipboard } from '../../utils/clipboard';
+import { createId } from '../../utils/id';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { ShareModal } from '../shared/ShareModal';
 import { InlineExpenseForm } from './InlineExpenseForm';
+import { NotebookBalancesRows } from './NotebookBalancesRows';
+import { NotebookCover } from './NotebookCover';
+import { NotebookExpensesRows } from './NotebookExpensesRows';
+import { NotebookTabs } from './NotebookTabs';
 import { NotebookSelect } from './NotebookSelect';
 import { NotebookTour, type TourStep } from './NotebookTour';
-import { ShareModal } from './ShareModal';
 
-type LeftPageMode = 'group' | 'all_groups' | 'people' | 'blank';
 type MobileTab = 'balances' | 'expenses';
-
-interface ActiveFlip {
-  direction: 'forward' | 'backward';
-  fromMode: LeftPageMode;
-  fromGroup: ExpenseGroup | null;
-  toMode: LeftPageMode;
-  toGroup: ExpenseGroup | null;
-  commitOnSettle: boolean;
-}
-
-interface ActiveTear {
-  group: ExpenseGroup;
-  tabIndex: number;
-  mode: 'tear' | 'undo';
-}
-
-const LAST_GROUP_STORAGE_KEY = 'subaybayad.lastGroupId';
-const TAB_ORDER_STORAGE_KEY = 'subaybayad.tabOrder';
-const TUTORIAL_SEEN_STORAGE_KEY = 'subaybayad.tutorialSeen';
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
@@ -96,22 +81,6 @@ const TOUR_STEPS: readonly TourStep[] = [
     body: 'Check who owes whom on the left page, or tap Share link to send a summary to your group.',
   },
 ];
-const TAB_COLORS = [
-  'var(--tab-yellow)',
-  'var(--tab-pink)',
-  'var(--tab-green)',
-  '#E3EAF6',
-  '#F4E7D4',
-] as const;
-
-const SPLIT_LABELS: Record<Expense['splitMode'], string> = {
-  equal: 'Equal',
-  exact: 'Exact',
-  percentage: 'Percent',
-  shares: 'Shares',
-  itemized: 'Itemized',
-};
-
 // One fixed irregular jagged tear path (x in % from binding edge, y in %)
 const TEAR_POINTS: ReadonlyArray<readonly [number, number]> = [
   [1.8, 0],
@@ -143,40 +112,6 @@ const TEAR_POINTS: ReadonlyArray<readonly [number, number]> = [
 
 const LOOSE_CLIP_POLYGON = `polygon(${TEAR_POINTS.map(([x, y]) => `${x}% ${y}%`).join(', ')}, 100% 100%, 100% 0%)`;
 const TEAR_SVG_POLYLINE = TEAR_POINTS.map(([x, y]) => `${x},${y}`).join(' ');
-
-function formatMarginDate(isoDate: string): string {
-  return formatShortDate(isoDate).replace(/,\s*\d{4}$/, '');
-}
-
-function readStoredString(key: string): string | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredString(key: string, value: string): void {
-  try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(key, value);
-    }
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
-
-function readStoredTabOrder(): string[] {
-  try {
-    if (typeof window === 'undefined') return [];
-    const raw = window.localStorage.getItem(TAB_ORDER_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 export function ListahanNotebookPreview() {
   const {
@@ -222,64 +157,207 @@ export function ListahanNotebookPreview() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('balances');
   const [mobileSlideKey, setMobileSlideKey] = useState(0);
 
-  // Unified physics-based 3D page flip (desktop)
   const spreadRef = useRef<HTMLDivElement | null>(null);
-  const [activeFlip, setActiveFlip] = useState<ActiveFlip | null>(null);
-  const activeFlipRef = useRef<ActiveFlip | null>(null);
-  activeFlipRef.current = activeFlip;
-  const flipSheetRef = useRef<HTMLDivElement | null>(null);
-  const flipFrontShadeRef = useRef<HTMLDivElement | null>(null);
-  const flipBackShadeRef = useRef<HTMLDivElement | null>(null);
-  const flipUnderShadowRef = useRef<HTMLDivElement | null>(null);
-  const flipEngineRef = useRef<{
-    mode: 'idle' | 'drag' | 'settle';
-    p: number;
-    v: number;
-    target: number;
-    lastTime: number;
-    rafId: number | null;
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    startP: number;
-    pageWidth: number;
-    velocity: VelocityTracker;
-  }>({
-    mode: 'idle',
-    p: 0,
-    v: 0,
-    target: 0,
-    lastTime: 0,
-    rafId: null,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    startP: 0,
-    pageWidth: 400,
-    velocity: new VelocityTracker(),
-  });
-  const flipArmRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    rect: DOMRect;
-  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Opening / Closing cover: once per browser session, skipped for shared links
-  const [coverState, setCoverState] = useState<'closed' | 'opening' | 'open' | 'closing'>(() => {
-    if (shareToken !== null) return 'open';
-    if (typeof window === 'undefined') return 'open';
-    const key = 'subaybayad_book_opened';
-    if (window.sessionStorage.getItem(key) === '1') return 'open';
-    return 'closed';
-  });
-  const coverTimerRef = useRef<number | null>(null);
-  const pushedHistoryRef = useRef(false);
+  // Inline "New group" blank line
+  const [addingGroup, setAddingGroup] = useState(() => groups.length === 0);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupCurrency, setNewGroupCurrency] = useState<CurrencyCode>('PHP');
+  const newGroupInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Unsaved expense form dirty tracking for Close book confirmation
+  // Per-group "more" menu & modals & row animations
+  const [openMenuGroupId, setOpenMenuGroupId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expenseFormDirty, setExpenseFormDirty] = useState(false);
-  const [pendingCloseConfirm, setPendingCloseConfirm] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [newlyAddedExpenseId, setNewlyAddedExpenseId] = useState<string | null>(null);
+  const [scratchingExpenseId, setScratchingExpenseId] = useState<string | null>(null);
+  const [undoDelete, setUndoDelete] = useState<{
+    groupId: string;
+    expense: Expense;
+  } | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedTransferKey, setExpandedTransferKey] = useState<string | null>(null);
+  const [receivingTransferKey, setReceivingTransferKey] = useState<string | null>(null);
+  const [receivedCashStr, setReceivedCashStr] = useState('');
+
+  // People inline state
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [newPersonName, setNewPersonName] = useState('');
+  const [addingMethodFor, setAddingMethodFor] = useState<string | null>(null);
+  const [pmType, setPmType] = useState<PaymentMethodType>('GCash');
+  const [pmLabel, setPmLabel] = useState('GCash');
+  const [pmNumber, setPmNumber] = useState('');
+
+  const selectedGroupRef = useRef<ExpenseGroup | null>(null);
+  const coverStateRef = useRef<'closed' | 'opening' | 'open' | 'closing'>('open');
+  const isFlipActiveRef = useRef<() => boolean>(() => false);
+  const handleSelectGroupRef = useRef<(groupId: string) => void>(() => {});
+  const stopFlipLoopRef = useRef<() => void>(() => {});
+  const clearFlipRef = useRef<() => void>(() => {});
+
+  const {
+    pendingDeleteGroup,
+    setPendingDeleteGroup,
+    activeTear,
+    activeTearRef,
+    setActiveTear,
+    pendingTearDelete,
+    tearSheetRef,
+    stopTearLoop,
+    confirmTearOutGroup,
+    handleUndoTearOut,
+    handleTearCornerPointerDown,
+  } = useTearOutPhysics({
+    spreadRef,
+    leftMode,
+    selectedGroup: selectedGroupRef.current,
+    tabOrderIds,
+    isCoverOpen: coverStateRef.current === 'open',
+    isFlipActive: () => isFlipActiveRef.current(),
+    deleteGroup,
+    onSelectGroupForTear: (id) => handleSelectGroupRef.current(id),
+    onRestoreGroup: (restored, tabIndex) => {
+      if (tabIndex >= 0) {
+        setTabOrderIds((prev) => {
+          const filtered = prev.filter((id) => id !== restored.id);
+          const insertAt = Math.min(tabIndex, filtered.length);
+          const next = [...filtered];
+          next.splice(insertAt, 0, restored.id);
+          return next.slice(0, 5);
+        });
+      }
+      setSelectedGroupId(restored.id);
+      setLeftMode('group');
+      setMobileView('page');
+    },
+  });
+
+  const visibleGroups = useMemo(() => {
+    if (!pendingTearDelete) return groups;
+    return groups.filter((g) => g.id !== pendingTearDelete.group.id);
+  }, [groups, pendingTearDelete]);
+
+  const selectedGroup = useMemo(
+    () => visibleGroups.find((g) => g.id === selectedGroupId) ?? visibleGroups[0] ?? null,
+    [visibleGroups, selectedGroupId],
+  );
+  selectedGroupRef.current = selectedGroup;
+
+  const resolveAdjacentPage = useCallback(
+    (
+      direction: 'forward' | 'backward',
+      currentMode: LeftPageMode,
+      currentGroup: ExpenseGroup | null,
+    ): { mode: LeftPageMode; group: ExpenseGroup | null } | null => {
+      if (currentMode === 'all_groups') {
+        if (direction === 'forward') {
+          return visibleGroups[0]
+            ? { mode: 'group', group: visibleGroups[0] }
+            : { mode: 'blank', group: null };
+        }
+        return null;
+      }
+
+      if (currentMode === 'blank') {
+        if (direction === 'backward') {
+          return visibleGroups.length > 0
+            ? { mode: 'group', group: visibleGroups[visibleGroups.length - 1] ?? null }
+            : { mode: 'all_groups', group: null };
+        }
+        return null;
+      }
+
+      const idx = visibleGroups.findIndex((g) => g.id === currentGroup?.id);
+      if (direction === 'forward') {
+        if (idx >= 0 && idx + 1 < visibleGroups.length) {
+          return { mode: 'group', group: visibleGroups[idx + 1] ?? null };
+        }
+        return { mode: 'blank', group: null };
+      }
+
+      if (idx > 0) {
+        return { mode: 'group', group: visibleGroups[idx - 1] ?? null };
+      }
+      return { mode: 'all_groups', group: null };
+    },
+    [visibleGroups],
+  );
+
+  const handleCommitFlippedPage = useCallback((mode: LeftPageMode, group: ExpenseGroup | null) => {
+    setEditorOpen(false);
+    setEditingExpense(null);
+    setLeftMode(mode);
+    if (group) {
+      setSelectedGroupId(group.id);
+    }
+  }, []);
+
+  const {
+    activeFlip,
+    activeFlipRef,
+    setActiveFlip,
+    flipSheetRef,
+    flipFrontShadeRef,
+    flipBackShadeRef,
+    flipUnderShadowRef,
+    startSpringFlip,
+    stopFlipLoop,
+    handleSpreadPointerDown,
+    handleSpreadPointerMove,
+    handleSpreadPointerEnd,
+  } = usePageFlipPhysics({
+    spreadRef,
+    leftMode,
+    selectedGroup,
+    isDragBlocked: () =>
+      coverStateRef.current !== 'open' ||
+      activeTearRef.current !== null ||
+      editorOpen ||
+      shareOpen ||
+      tourOpen ||
+      pendingDeleteGroup !== null ||
+      pendingCloseConfirmRef.current ||
+      addingGroup,
+    resolveAdjacentPage,
+    onCommitPage: handleCommitFlippedPage,
+  });
+
+  isFlipActiveRef.current = () => activeFlipRef.current !== null;
+  stopFlipLoopRef.current = stopFlipLoop;
+  clearFlipRef.current = () => setActiveFlip(null);
+
+  const pendingCloseConfirmRef = useRef(false);
+  const handleBeforeCloseBook = useCallback(() => {
+    setEditorOpen(false);
+    setEditingExpense(null);
+    setExpenseFormDirty(false);
+    setOpenMenuGroupId(null);
+    setShareOpen(false);
+    stopFlipLoopRef.current();
+    clearFlipRef.current();
+    stopTearLoop();
+    setActiveTear(null);
+  }, [stopTearLoop, setActiveTear]);
+
+  const {
+    coverState,
+    pendingCloseConfirm,
+    setPendingCloseConfirm,
+    handleOpenCover,
+    executeCloseBook,
+    requestCloseBook,
+    finishCoverTransition,
+  } = useNotebookCover({
+    shareToken,
+    hasUnsavedChanges: editorOpen && expenseFormDirty,
+    onBeforeClose: handleBeforeCloseBook,
+  });
+  coverStateRef.current = coverState;
+  pendingCloseConfirmRef.current = pendingCloseConfirm;
 
   // Show interactive walkthrough on first time opening the notebook
   useEffect(() => {
@@ -289,84 +367,6 @@ export function ListahanNotebookPreview() {
       setTourOpen(true);
     }
   }, [coverState, shareToken]);
-
-  const isReducedMotion = () =>
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const handleOpenCover = () => {
-    if (coverState !== 'closed') return;
-    try {
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem('subaybayad_book_opened', '1');
-        if (!pushedHistoryRef.current) {
-          window.history.pushState({ subaybayadBookOpen: true }, '');
-          pushedHistoryRef.current = true;
-        }
-      }
-    } catch {
-      // Ignore storage/history errors
-    }
-
-    if (isReducedMotion()) {
-      setCoverState('open');
-      return;
-    }
-
-    setCoverState('opening');
-    if (coverTimerRef.current !== null) {
-      window.clearTimeout(coverTimerRef.current);
-    }
-    coverTimerRef.current = window.setTimeout(() => {
-      setCoverState('open');
-      coverTimerRef.current = null;
-    }, 1150);
-  };
-
-  const executeCloseBook = () => {
-    setPendingCloseConfirm(false);
-    setEditorOpen(false);
-    setEditingExpense(null);
-    setExpenseFormDirty(false);
-    setOpenMenuGroupId(null);
-    setShareOpen(false);
-    stopFlipLoop();
-    setActiveFlip(null);
-    stopTearLoop();
-    setActiveTear(null);
-
-    try {
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.removeItem('subaybayad_book_opened');
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    if (isReducedMotion()) {
-      setCoverState('closed');
-      return;
-    }
-
-    setCoverState('closing');
-    if (coverTimerRef.current !== null) {
-      window.clearTimeout(coverTimerRef.current);
-    }
-    coverTimerRef.current = window.setTimeout(() => {
-      setCoverState('closed');
-      coverTimerRef.current = null;
-    }, 1150);
-  };
-
-  const requestCloseBook = () => {
-    if (coverState !== 'open') return;
-    if (editorOpen && expenseFormDirty) {
-      setPendingCloseConfirm(true);
-      return;
-    }
-    executeCloseBook();
-  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -435,119 +435,6 @@ export function ListahanNotebookPreview() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  useEffect(() => {
-    const onPopState = () => {
-      if (!pushedHistoryRef.current) return;
-      pushedHistoryRef.current = false;
-      if (coverState === 'open') {
-        requestCloseBook();
-      }
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  });
-
-  useEffect(() => {
-    const flipEng = flipEngineRef.current;
-    const tearEng = tearEngineRef.current;
-    return () => {
-      if (coverTimerRef.current !== null) {
-        window.clearTimeout(coverTimerRef.current);
-      }
-      if (tearFlipTimerRef.current !== null) {
-        window.clearTimeout(tearFlipTimerRef.current);
-      }
-      if (tearCommitTimerRef.current !== null) {
-        window.clearTimeout(tearCommitTimerRef.current);
-      }
-      if (flipEng.rafId !== null) {
-        window.cancelAnimationFrame(flipEng.rafId);
-      }
-      if (tearEng.rafId !== null) {
-        window.cancelAnimationFrame(tearEng.rafId);
-      }
-    };
-  }, []);
-
-  // Inline "New group" blank line
-  const [addingGroup, setAddingGroup] = useState(() => groups.length === 0);
-  const [newGroupName, setNewGroupName] = useState('');
-  const [newGroupCurrency, setNewGroupCurrency] = useState<CurrencyCode>('PHP');
-  const newGroupInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Per-group "more" menu & physics tear-out delete with 8s Undo
-  const [openMenuGroupId, setOpenMenuGroupId] = useState<string | null>(null);
-  const [pendingDeleteGroup, setPendingDeleteGroup] = useState<ExpenseGroup | null>(null);
-  const [activeTear, setActiveTear] = useState<ActiveTear | null>(null);
-  const activeTearRef = useRef<ActiveTear | null>(null);
-  activeTearRef.current = activeTear;
-  const tearSheetRef = useRef<HTMLDivElement | null>(null);
-  const tearEngineRef = useRef<{
-    mode: 'idle' | 'drag' | 'settle';
-    p: number;
-    v: number;
-    target: number;
-    lastTime: number;
-    rafId: number | null;
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    pageHeight: number;
-    velocity: VelocityTracker;
-  }>({
-    mode: 'idle',
-    p: 0,
-    v: 0,
-    target: 0,
-    lastTime: 0,
-    rafId: null,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    pageHeight: 540,
-    velocity: new VelocityTracker(),
-  });
-  const [pendingTearDelete, setPendingTearDelete] = useState<{
-    group: ExpenseGroup;
-    tabIndex: number;
-  } | null>(null);
-  const tearFlipTimerRef = useRef<number | null>(null);
-  const tearCommitTimerRef = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Modals & row animations
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
-  const [newlyAddedExpenseId, setNewlyAddedExpenseId] = useState<string | null>(null);
-  const [scratchingExpenseId, setScratchingExpenseId] = useState<string | null>(null);
-  const [undoDelete, setUndoDelete] = useState<{
-    groupId: string;
-    expense: Expense;
-  } | null>(null);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [expandedTransferKey, setExpandedTransferKey] = useState<string | null>(null);
-  const [receivingTransferKey, setReceivingTransferKey] = useState<string | null>(null);
-  const [receivedCashStr, setReceivedCashStr] = useState('');
-
-  // People inline state
-  const [addingPerson, setAddingPerson] = useState(false);
-  const [newPersonName, setNewPersonName] = useState('');
-  const [addingMethodFor, setAddingMethodFor] = useState<string | null>(null);
-  const [pmType, setPmType] = useState<PaymentMethodType>('GCash');
-  const [pmLabel, setPmLabel] = useState('GCash');
-  const [pmNumber, setPmNumber] = useState('');
-
-  const visibleGroups = useMemo(() => {
-    if (!pendingTearDelete) return groups;
-    return groups.filter((g) => g.id !== pendingTearDelete.group.id);
-  }, [groups, pendingTearDelete]);
-
-  const selectedGroup = useMemo(
-    () => visibleGroups.find((g) => g.id === selectedGroupId) ?? visibleGroups[0] ?? null,
-    [visibleGroups, selectedGroupId],
-  );
-
   const startTour = () => {
     if (selectedGroup) {
       setLeftMode('group');
@@ -567,450 +454,6 @@ export function ListahanNotebookPreview() {
     },
     [selectedGroup],
   );
-
-  const resolveAdjacentPage = useCallback(
-    (
-      direction: 'forward' | 'backward',
-      currentMode: LeftPageMode,
-      currentGroup: ExpenseGroup | null,
-    ): { mode: LeftPageMode; group: ExpenseGroup | null } | null => {
-      if (currentMode === 'all_groups') {
-        if (direction === 'forward') {
-          return visibleGroups[0]
-            ? { mode: 'group', group: visibleGroups[0] }
-            : { mode: 'blank', group: null };
-        }
-        return null;
-      }
-
-      if (currentMode === 'blank') {
-        if (direction === 'backward') {
-          return visibleGroups.length > 0
-            ? { mode: 'group', group: visibleGroups[visibleGroups.length - 1] ?? null }
-            : { mode: 'all_groups', group: null };
-        }
-        return null;
-      }
-
-      const idx = visibleGroups.findIndex((g) => g.id === currentGroup?.id);
-      if (direction === 'forward') {
-        if (idx >= 0 && idx + 1 < visibleGroups.length) {
-          return { mode: 'group', group: visibleGroups[idx + 1] ?? null };
-        }
-        return { mode: 'blank', group: null };
-      }
-
-      if (idx > 0) {
-        return { mode: 'group', group: visibleGroups[idx - 1] ?? null };
-      }
-      return { mode: 'all_groups', group: null };
-    },
-    [visibleGroups],
-  );
-
-  const applyFlipDom = useCallback((p: number, direction: 'forward' | 'backward') => {
-    const sheet = flipSheetRef.current;
-    if (sheet) {
-      const clamped = Math.min(1, Math.max(0, p));
-      const deg = direction === 'forward' ? p * -180 : p * 180;
-      const lift = Math.sin(clamped * Math.PI) * 10;
-      sheet.style.willChange = 'transform';
-      sheet.style.transformOrigin = direction === 'forward' ? 'left center' : 'right center';
-      sheet.style.transform = `rotateY(${deg}deg) translateZ(${lift}px)`;
-    }
-    const shade = Math.sin(Math.min(1, Math.max(0, p)) * Math.PI) * 0.22;
-    if (flipFrontShadeRef.current) flipFrontShadeRef.current.style.opacity = String(shade);
-    if (flipBackShadeRef.current) flipBackShadeRef.current.style.opacity = String(shade);
-    if (flipUnderShadowRef.current) {
-      flipUnderShadowRef.current.style.opacity = String(
-        Math.sin(Math.min(1, Math.max(0, p)) * Math.PI) * 0.14,
-      );
-    }
-  }, []);
-
-  const stopFlipLoop = useCallback(() => {
-    const eng = flipEngineRef.current;
-    if (eng.rafId !== null) {
-      window.cancelAnimationFrame(eng.rafId);
-      eng.rafId = null;
-    }
-    eng.mode = 'idle';
-    if (flipSheetRef.current) {
-      flipSheetRef.current.style.willChange = 'auto';
-    }
-  }, []);
-
-  const runFlipLoop = useCallback(() => {
-    const eng = flipEngineRef.current;
-    if (eng.rafId !== null) return;
-
-    const tick = (now: number) => {
-      const snap = activeFlipRef.current;
-      if (!snap || eng.mode === 'idle') {
-        eng.rafId = null;
-        return;
-      }
-
-      const dt = (now - eng.lastTime) / 1000;
-      eng.lastTime = now;
-      const next = stepSpring({ p: eng.p, v: eng.v }, eng.target, dt);
-      eng.p = next.p;
-      eng.v = next.v;
-
-      applyFlipDom(eng.p, snap.direction);
-
-      if (eng.mode === 'settle' && isSpringSettled(eng.p, eng.v, eng.target)) {
-        stopFlipLoop();
-        if (eng.target === 1 && snap.commitOnSettle) {
-          setEditorOpen(false);
-          setEditingExpense(null);
-          setLeftMode(snap.toMode);
-          if (snap.toGroup) {
-            setSelectedGroupId(snap.toGroup.id);
-          }
-        }
-        setActiveFlip(null);
-        return;
-      }
-
-      eng.rafId = window.requestAnimationFrame(tick);
-    };
-
-    eng.lastTime = performance.now();
-    eng.rafId = window.requestAnimationFrame(tick);
-  }, [applyFlipDom, stopFlipLoop]);
-
-  const startSpringFlip = useCallback(
-    (
-      direction: 'forward' | 'backward',
-      fromMode: LeftPageMode,
-      fromGroup: ExpenseGroup | null,
-      toMode: LeftPageMode,
-      toGroup: ExpenseGroup | null,
-      options?: { initialVelocity?: number; commitOnSettle?: boolean },
-    ) => {
-      const isDesktop =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(min-width: 768px)').matches;
-      const commitOnSettle = options?.commitOnSettle ?? true;
-
-      if (!isDesktop || isReducedMotion()) {
-        stopFlipLoop();
-        setActiveFlip(null);
-        if (commitOnSettle) {
-          setEditorOpen(false);
-          setEditingExpense(null);
-          setLeftMode(toMode);
-          if (toGroup) setSelectedGroupId(toGroup.id);
-        }
-        return;
-      }
-
-      stopFlipLoop();
-      const eng = flipEngineRef.current;
-      eng.mode = 'settle';
-      eng.p = 0;
-      eng.v = options?.initialVelocity ?? 1.4;
-      eng.target = 1;
-      eng.velocity.reset();
-
-      const snap: ActiveFlip = {
-        direction,
-        fromMode,
-        fromGroup,
-        toMode,
-        toGroup,
-        commitOnSettle,
-      };
-      activeFlipRef.current = snap;
-      setActiveFlip(snap);
-      runFlipLoop();
-    },
-    [runFlipLoop, stopFlipLoop],
-  );
-
-  const applyTearDom = useCallback((p: number) => {
-    const el = tearSheetRef.current;
-    if (!el) return;
-    el.style.willChange = 'transform, opacity';
-    el.style.transformOrigin = 'left bottom';
-    el.style.transform = `translate3d(${p * 120}%, ${p * 120}%, 0) rotate(${p * 14}deg)`;
-    el.style.opacity = String(p <= 0.8 ? 1 : Math.max(0, 1 - (p - 0.8) / 0.2));
-  }, []);
-
-  const finalizePendingTear = useCallback(
-    (grp: ExpenseGroup, tabIndex: number) => {
-      setPendingTearDelete({ group: grp, tabIndex });
-      if (tearCommitTimerRef.current !== null) {
-        window.clearTimeout(tearCommitTimerRef.current);
-      }
-      tearCommitTimerRef.current = window.setTimeout(() => {
-        deleteGroup(grp.id);
-        setPendingTearDelete((curr) => (curr?.group.id === grp.id ? null : curr));
-        tearCommitTimerRef.current = null;
-      }, 8000);
-    },
-    [deleteGroup],
-  );
-
-  const stopTearLoop = useCallback(() => {
-    const eng = tearEngineRef.current;
-    if (eng.rafId !== null) {
-      window.cancelAnimationFrame(eng.rafId);
-      eng.rafId = null;
-    }
-    eng.mode = 'idle';
-    if (tearSheetRef.current) {
-      tearSheetRef.current.style.willChange = 'auto';
-    }
-  }, []);
-
-  const runTearLoop = useCallback(() => {
-    const eng = tearEngineRef.current;
-    if (eng.rafId !== null) return;
-
-    const tick = (now: number) => {
-      const snap = activeTearRef.current;
-      if (!snap || eng.mode === 'idle') {
-        eng.rafId = null;
-        return;
-      }
-
-      const dt = (now - eng.lastTime) / 1000;
-      eng.lastTime = now;
-      const next = stepSpring({ p: eng.p, v: eng.v }, eng.target, dt);
-      eng.p = next.p;
-      eng.v = next.v;
-
-      applyTearDom(eng.p);
-
-      if (eng.mode === 'settle' && isSpringSettled(eng.p, eng.v, eng.target)) {
-        stopTearLoop();
-        setActiveTear(null);
-        if (eng.target === 1 && snap.mode === 'tear') {
-          finalizePendingTear(snap.group, snap.tabIndex);
-        }
-        return;
-      }
-
-      eng.rafId = window.requestAnimationFrame(tick);
-    };
-
-    eng.lastTime = performance.now();
-    eng.rafId = window.requestAnimationFrame(tick);
-  }, [applyTearDom, finalizePendingTear, stopTearLoop]);
-
-  const handleSpreadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || typeof window === 'undefined' || window.innerWidth < 768) return;
-    if (
-      coverState !== 'open' ||
-      activeTearRef.current !== null ||
-      editorOpen ||
-      shareOpen ||
-      tourOpen ||
-      pendingDeleteGroup !== null ||
-      pendingCloseConfirm ||
-      addingGroup
-    ) {
-      return;
-    }
-
-    const targetEl = e.target as HTMLElement | null;
-    if (
-      targetEl?.closest(
-        '[data-tear-corner], button, a, input, textarea, select, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"]',
-      )
-    ) {
-      return;
-    }
-
-    const spreadEl = spreadRef.current;
-    if (!spreadEl) return;
-
-    // Allow grabbing the page again mid-settle from its current p and velocity
-    const eng = flipEngineRef.current;
-    if (activeFlipRef.current && eng.mode === 'settle') {
-      try {
-        spreadEl.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unavailable
-      }
-      eng.mode = 'drag';
-      eng.pointerId = e.pointerId;
-      eng.startX = e.clientX;
-      eng.startY = e.clientY;
-      eng.startP = eng.p;
-      eng.pageWidth = Math.max(200, spreadEl.getBoundingClientRect().width / 2);
-      eng.velocity.reset();
-      eng.velocity.add(performance.now(), eng.p);
-      runFlipLoop();
-      return;
-    }
-
-    flipArmRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      rect: spreadEl.getBoundingClientRect(),
-    };
-  };
-
-  const handleSpreadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const eng = flipEngineRef.current;
-    const now = performance.now();
-
-    if (eng.mode === 'drag' && eng.pointerId === e.pointerId && activeFlipRef.current) {
-      const dx = e.clientX - eng.startX;
-      const deltaP =
-        activeFlipRef.current.direction === 'forward'
-          ? -dx / eng.pageWidth
-          : dx / eng.pageWidth;
-      const nextTarget = Math.min(1.05, Math.max(-0.05, eng.startP + deltaP));
-      eng.target = nextTarget;
-      eng.velocity.add(now, nextTarget);
-      return;
-    }
-
-    const armed = flipArmRef.current;
-    if (!armed || e.pointerId !== armed.pointerId) return;
-
-    const dx = e.clientX - armed.startX;
-    const dy = e.clientY - armed.startY;
-    if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy) * 1.2) {
-      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
-        flipArmRef.current = null;
-      }
-      return;
-    }
-
-    const direction: 'forward' | 'backward' = dx < 0 ? 'forward' : 'backward';
-    const target = resolveAdjacentPage(direction, leftMode, selectedGroup);
-    flipArmRef.current = null;
-    if (!target) return;
-
-    window.getSelection()?.removeAllRanges();
-    try {
-      spreadRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable
-    }
-
-    const pageWidth = Math.max(200, armed.rect.width / 2);
-    const initialTarget = Math.min(1.05, Math.max(-0.05, Math.abs(dx) / pageWidth));
-
-    eng.mode = 'drag';
-    eng.pointerId = e.pointerId;
-    eng.startX = armed.startX;
-    eng.startY = armed.startY;
-    eng.startP = 0;
-    eng.p = 0;
-    eng.v = 0;
-    eng.target = initialTarget;
-    eng.pageWidth = pageWidth;
-    eng.velocity.reset();
-    eng.velocity.add(now, initialTarget);
-
-    const snap: ActiveFlip = {
-      direction,
-      fromMode: leftMode,
-      fromGroup: selectedGroup,
-      toMode: target.mode,
-      toGroup: target.group,
-      commitOnSettle: true,
-    };
-    activeFlipRef.current = snap;
-    setActiveFlip(snap);
-    runFlipLoop();
-  };
-
-  const handleSpreadPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (flipArmRef.current?.pointerId === e.pointerId) {
-      flipArmRef.current = null;
-    }
-
-    const eng = flipEngineRef.current;
-    if (eng.mode !== 'drag' || eng.pointerId !== e.pointerId) return;
-
-    try {
-      spreadRef.current?.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore if not captured
-    }
-
-    const vel = eng.velocity.getVelocity(performance.now());
-    eng.pointerId = null;
-    eng.mode = 'settle';
-    eng.target = decideFlipTarget(eng.p, vel);
-    runFlipLoop();
-  };
-
-  const handleTearCornerPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || !selectedGroup || leftMode !== 'group') return;
-    if (coverState !== 'open' || activeFlipRef.current !== null || activeTearRef.current !== null) {
-      return;
-    }
-    e.stopPropagation();
-    window.getSelection()?.removeAllRanges();
-
-    const spreadRect = spreadRef.current?.getBoundingClientRect();
-    const pageHeight = Math.max(360, spreadRect?.height ?? 540);
-    const eng = tearEngineRef.current;
-    eng.mode = 'drag';
-    eng.pointerId = e.pointerId;
-    eng.startX = e.clientX;
-    eng.startY = e.clientY;
-    eng.p = 0;
-    eng.v = 0;
-    eng.target = 0;
-    eng.pageHeight = pageHeight;
-    eng.velocity.reset();
-    eng.velocity.add(performance.now(), 0);
-
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable
-    }
-
-    const tabIndex = tabOrderIds.indexOf(selectedGroup.id);
-    const snap: ActiveTear = { group: selectedGroup, tabIndex, mode: 'tear' };
-    activeTearRef.current = snap;
-    setActiveTear(snap);
-    runTearLoop();
-  };
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      const eng = tearEngineRef.current;
-      if (eng.mode !== 'drag' || eng.pointerId !== e.pointerId) return;
-      const dx = e.clientX - eng.startX;
-      const dy = e.clientY - eng.startY;
-      const rawP = (dx * 0.4 + dy * 0.9) / (eng.pageHeight * 0.42);
-      const resisted = applyTearResistance(rawP);
-      eng.target = resisted;
-      eng.velocity.add(performance.now(), resisted);
-    };
-
-    const onPointerEnd = (e: PointerEvent) => {
-      const eng = tearEngineRef.current;
-      if (eng.mode !== 'drag' || eng.pointerId !== e.pointerId) return;
-      const vel = eng.velocity.getVelocity(performance.now());
-      eng.pointerId = null;
-      eng.mode = 'settle';
-      eng.target = decideTearTarget(eng.p, vel);
-      runTearLoop();
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerEnd);
-    window.addEventListener('pointercancel', onPointerEnd);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerEnd);
-      window.removeEventListener('pointercancel', onPointerEnd);
-    };
-  }, [runTearLoop]);
 
   // Keep bookmarked tabOrderIds synced when groups are permanently deleted, preserving order
   useEffect(() => {
@@ -1058,88 +501,6 @@ export function ListahanNotebookPreview() {
       .filter((g): g is ExpenseGroup => Boolean(g));
     return list;
   }, [tabOrderIds, visibleGroups]);
-
-  const startTearAnimation = (grp: ExpenseGroup, tabIndex: number) => {
-    if (isReducedMotion()) {
-      finalizePendingTear(grp, tabIndex);
-      return;
-    }
-
-    stopTearLoop();
-    const eng = tearEngineRef.current;
-    eng.mode = 'settle';
-    eng.p = 0;
-    eng.v = 0.85;
-    eng.target = 1;
-
-    const snap: ActiveTear = { group: grp, tabIndex, mode: 'tear' };
-    activeTearRef.current = snap;
-    setActiveTear(snap);
-    runTearLoop();
-  };
-
-  const confirmTearOutGroup = (grp: ExpenseGroup) => {
-    // If an earlier group is still waiting in 8s Undo, commit its delete now
-    if (pendingTearDelete) {
-      if (tearCommitTimerRef.current !== null) {
-        window.clearTimeout(tearCommitTimerRef.current);
-        tearCommitTimerRef.current = null;
-      }
-      deleteGroup(pendingTearDelete.group.id);
-      setPendingTearDelete(null);
-    }
-
-    const tabIndex = tabOrderIds.indexOf(grp.id);
-    const needsFlip = leftMode === 'all_groups' || selectedGroup?.id !== grp.id;
-
-    if (needsFlip) {
-      handleSelectGroup(grp.id);
-      const delay = isReducedMotion() ? 0 : 480;
-      if (tearFlipTimerRef.current !== null) {
-        window.clearTimeout(tearFlipTimerRef.current);
-      }
-      tearFlipTimerRef.current = window.setTimeout(() => {
-        tearFlipTimerRef.current = null;
-        startTearAnimation(grp, tabIndex);
-      }, delay);
-    } else {
-      startTearAnimation(grp, tabIndex);
-    }
-  };
-
-  const handleUndoTearOut = () => {
-    if (!pendingTearDelete) return;
-    if (tearCommitTimerRef.current !== null) {
-      window.clearTimeout(tearCommitTimerRef.current);
-      tearCommitTimerRef.current = null;
-    }
-    const { group: restored, tabIndex } = pendingTearDelete;
-    setPendingTearDelete(null);
-    if (tabIndex >= 0) {
-      setTabOrderIds((prev) => {
-        const filtered = prev.filter((id) => id !== restored.id);
-        const insertAt = Math.min(tabIndex, filtered.length);
-        const next = [...filtered];
-        next.splice(insertAt, 0, restored.id);
-        return next.slice(0, 5);
-      });
-    }
-    setSelectedGroupId(restored.id);
-    setLeftMode('group');
-    setMobileView('page');
-    if (!isReducedMotion()) {
-      stopTearLoop();
-      const eng = tearEngineRef.current;
-      eng.mode = 'settle';
-      eng.p = 1;
-      eng.v = -0.5;
-      eng.target = 0;
-      const snap: ActiveTear = { group: restored, tabIndex, mode: 'undo' };
-      activeTearRef.current = snap;
-      setActiveTear(snap);
-      runTearLoop();
-    }
-  };
 
   useEffect(() => {
     if (addingGroup) newGroupInputRef.current?.focus();
@@ -1206,6 +567,7 @@ export function ListahanNotebookPreview() {
     }
     setMobileView('page');
   };
+  handleSelectGroupRef.current = handleSelectGroup;
 
   const handleCreateInlineGroup = (e: FormEvent) => {
     e.preventDefault();
@@ -1631,85 +993,6 @@ export function ListahanNotebookPreview() {
     );
   };
 
-  const buildGroupContext = (group: ExpenseGroup) => {
-    const pIds = group.participants.map((p) => p.id);
-    const pMap = new Map(group.participants.map((p) => [p.id, p]));
-    const grpBalances = calculateBalances(group);
-    const grpTransfers = calculateSettlements(grpBalances);
-    const grpTotalMinor = calculateGroupTotalMinor(group);
-
-    const hasUnreturnedChange = (fromId: string, toId: string): boolean => {
-      for (const exp of group.expenses) {
-        if (exp.paidBy.length !== 1 || exp.paidBy[0]?.participantId !== fromId) continue;
-        const shares = calculateExpenseShares(exp, pIds);
-        const share = shares[toId] ?? 0;
-        for (const cp of exp.cashPayments ?? []) {
-          if (cp.participantId !== toId) continue;
-          const maxChange = Math.max(0, cp.gaveMinor - share);
-          if (maxChange - (cp.changeReturnedMinor ?? 0) > 0) return true;
-        }
-      }
-      for (const dp of group.directPayments ?? []) {
-        if (dp.fromParticipantId === toId && dp.toParticipantId === fromId) {
-          if (dp.gaveMinor - dp.changeReturnedMinor > 0) return true;
-        }
-      }
-      return false;
-    };
-
-    const getBreakdownLines = (personId: string): string[] => {
-      const personName = pMap.get(personId)?.name ?? 'Unknown';
-      const lines: string[] = [];
-      for (const exp of group.expenses) {
-        const shares = calculateExpenseShares(exp, pIds);
-        const share = shares[personId] ?? 0;
-        const isSinglePayer =
-          exp.paidBy.length === 1 && exp.paidBy[0]?.participantId === personId;
-        if (share > 0 && !isSinglePayer) {
-          lines.push(`${exp.title}: ${personName} owes ${formatMinor(share, group.currency)}`);
-        }
-        for (const cp of exp.cashPayments ?? []) {
-          if (cp.participantId !== personId) continue;
-          if (cp.gaveMinor > 0) {
-            lines.push(`${exp.title}: ${personName} gave ${formatMinor(cp.gaveMinor, group.currency)}`);
-          }
-          if ((cp.changeReturnedMinor ?? 0) > 0) {
-            lines.push(
-              `${exp.title}: ${personName} received ${formatMinor(
-                cp.changeReturnedMinor ?? 0,
-                group.currency,
-              )} change`,
-            );
-          }
-        }
-      }
-      for (const dp of group.directPayments ?? []) {
-        if (dp.fromParticipantId === personId && dp.gaveMinor > 0) {
-          lines.push(`Cash: ${personName} gave ${formatMinor(dp.gaveMinor, group.currency)}`);
-          if (dp.changeReturnedMinor > 0) {
-            lines.push(
-              `Cash: ${personName} received ${formatMinor(dp.changeReturnedMinor, group.currency)} change`,
-            );
-          }
-        } else if (dp.toParticipantId === personId && dp.gaveMinor > 0) {
-          const otherName = pMap.get(dp.fromParticipantId)?.name ?? 'Unknown';
-          lines.push(
-            `Cash: ${otherName} gave ${personName} ${formatMinor(dp.gaveMinor, group.currency)}`,
-          );
-        }
-      }
-      return lines;
-    };
-
-    return {
-      pMap,
-      grpTransfers,
-      grpTotalMinor,
-      hasUnreturnedChange,
-      getBreakdownLines,
-    };
-  };
-
   // Left Page renderer (Desktop: group name + Balances + Share link + People, or All groups)
   const renderLeftPageContent = (
     currentGroup: ExpenseGroup | null,
@@ -1762,7 +1045,7 @@ export function ListahanNotebookPreview() {
       return renderGroupIndexContent(currentGroup, interactive);
     }
 
-    const ctx = buildGroupContext(currentGroup);
+    const ctx = buildGroupNotebookContext(currentGroup);
 
     if (activeMode === 'people') {
       return (
@@ -1872,7 +1155,28 @@ export function ListahanNotebookPreview() {
         </div>
 
         {/* Balances */}
-        {renderBalancesRows(currentGroup, ctx, interactive)}
+        <NotebookBalancesRows
+          group={currentGroup}
+          ctx={ctx}
+          interactive={interactive}
+          expandedTransferKey={expandedTransferKey}
+          receivingTransferKey={receivingTransferKey}
+          receivedCashStr={receivedCashStr}
+          copiedId={copiedId}
+          onToggleExpand={(key) =>
+            setExpandedTransferKey((curr) => (curr === key ? null : key))
+          }
+          onStartReceiving={(key) => {
+            setReceivingTransferKey(key);
+            setReceivedCashStr('');
+          }}
+          onChangeReceivedCash={setReceivedCashStr}
+          onRecordDirectPayment={(payload) => recordDirectPayment(currentGroup.id, payload)}
+          onMarkChangeReturned={(fromId, toId, amountMinor) =>
+            markChangeReturned(currentGroup.id, fromId, toId, amountMinor)
+          }
+          onCopyAccount={handleCopyAccount}
+        />
 
         <div className="flex flex-1 items-stretch" aria-hidden="true">
           <div className="w-11 shrink-0 md:w-14" />
@@ -1939,7 +1243,7 @@ export function ListahanNotebookPreview() {
       );
     }
 
-    const ctx = buildGroupContext(group);
+    const ctx = buildGroupNotebookContext(group);
 
     return (
       <div className="relative flex flex-1 flex-col pt-[32px]">
@@ -1988,7 +1292,18 @@ export function ListahanNotebookPreview() {
             }}
           />
         ) : (
-          renderExpensesRows(group, ctx, interactive)
+          <NotebookExpensesRows
+            group={group}
+            ctx={ctx}
+            interactive={interactive}
+            newlyAddedExpenseId={newlyAddedExpenseId}
+            scratchingExpenseId={scratchingExpenseId}
+            onEditExpense={(exp) => {
+              setEditingExpense(exp);
+              setEditorOpen(true);
+            }}
+            onDeleteExpense={handleScratchDeleteExpense}
+          />
         )}
 
         <div className="flex flex-1 items-stretch" aria-hidden="true">
@@ -1996,364 +1311,6 @@ export function ListahanNotebookPreview() {
           <div className="flex-1" />
         </div>
       </div>
-    );
-  };
-
-  // Shared Expenses rows
-  const renderExpensesRows = (
-    group: ExpenseGroup,
-    ctx: ReturnType<typeof buildGroupContext>,
-    interactive: boolean,
-  ) => {
-    const { pMap, grpTotalMinor } = ctx;
-    return (
-      <>
-        <div className="book-row-1 items-stretch" aria-hidden="true">
-          <div className="w-14 shrink-0 md:w-16" />
-          <div className="book-margin-line flex-1" />
-        </div>
-
-        {group.expenses.length === 0 ? (
-          <div className="book-row-1 items-stretch">
-            <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-            <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[15px] text-[var(--ink-secondary)]">
-              No expenses yet. Add your first.
-            </div>
-          </div>
-        ) : (
-          group.expenses.map((exp, idx) => {
-            const payerNames = exp.paidBy
-              .map((pb) => pMap.get(pb.participantId)?.name ?? 'Unknown')
-              .join(', ');
-            const isScratching = interactive && scratchingExpenseId === exp.id;
-            const isNewlyAdded =
-              interactive &&
-              (newlyAddedExpenseId === exp.id ||
-                (newlyAddedExpenseId === 'latest' && idx === 0));
-
-            return (
-              <div
-                key={exp.id}
-                className={`book-row-2 group/row flex items-stretch ${
-                  isScratching ? 'animate-scratch-out' : ''
-                } ${isNewlyAdded ? 'animate-pen-write' : ''}`}
-              >
-                {/* Date in margin, sharing Line 1 baseline */}
-                <div className="flex w-14 shrink-0 flex-col md:w-16">
-                  <div className="book-row-1 book-baseline justify-end pr-2 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                    {formatMarginDate(exp.date)}
-                  </div>
-                  <div className="book-row-1" aria-hidden="true" />
-                </div>
-
-                {/* Two 32px rows */}
-                <div className="flex min-w-0 flex-1 flex-col pl-3 pr-8">
-                  <div className="book-row-1 book-baseline justify-between gap-3">
-                    <span
-                      className={`font-hand truncate text-[19px] text-[var(--ink-main)] ${
-                        isScratching ? 'line-through text-[var(--ink-unpaid)]' : ''
-                      }`}
-                    >
-                      {exp.title}
-                    </span>
-                    <span className="w-24 shrink-0 text-right text-[15px] text-[var(--ink-main)] tabular-nums">
-                      {formatMinor(exp.totalMinor, group.currency)}
-                    </span>
-                  </div>
-
-                  <div className="book-row-1 book-baseline justify-between gap-2">
-                    <span className="truncate text-[13px] text-[var(--ink-secondary)]">
-                      <span className="font-hand text-[15px]">Paid by {payerNames}</span>
-                      <span className="ml-1.5">· {SPLIT_LABELS[exp.splitMode]}</span>
-                    </span>
-                    {interactive && (
-                      <div className="book-row-actions flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingExpense(exp);
-                            setEditorOpen(true);
-                          }}
-                          aria-label={`Edit ${exp.title}`}
-                          className="rounded p-0.5 text-[var(--ink-main)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleScratchDeleteExpense(exp)}
-                          aria-label={`Delete ${exp.title}`}
-                          className="rounded p-0.5 text-[var(--ink-unpaid)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-unpaid)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-
-        {/* Total below a double rule */}
-        <div className="book-row-1 items-stretch">
-          <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-          <div className="book-baseline flex flex-1 items-end justify-between pl-3 pr-8">
-            <span className="text-[14px] text-[var(--ink-secondary)]">
-              Total
-            </span>
-            <span className="book-amount-double-rule w-24 pt-1.5 text-right text-[15px] font-bold text-[var(--ink-main)] tabular-nums">
-              {formatMinor(grpTotalMinor, group.currency)}
-            </span>
-          </div>
-        </div>
-      </>
-    );
-  };
-
-  // Shared Balances rows
-  const renderBalancesRows = (
-    group: ExpenseGroup,
-    ctx: ReturnType<typeof buildGroupContext>,
-    interactive: boolean,
-  ) => {
-    const { pMap, grpTransfers, hasUnreturnedChange, getBreakdownLines } = ctx;
-    return (
-      <>
-        {grpTransfers.length === 0 ? (
-          <div className="book-row-1 items-stretch">
-            <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
-            <div className="book-baseline flex flex-1 items-end pl-3 pr-8 text-[15px] text-[var(--ink-settled)]">
-              Everyone is settled.
-            </div>
-          </div>
-        ) : (
-          grpTransfers.map((t) => {
-            const fromName = pMap.get(t.fromParticipantId)?.name ?? 'Unknown';
-            const toPerson = pMap.get(t.toParticipantId);
-            const toName = toPerson?.name ?? 'Unknown';
-            const isExpanded = interactive && expandedTransferKey === t.key;
-            const isReceiving = interactive && receivingTransferKey === t.key;
-            const isChangeDue = hasUnreturnedChange(t.fromParticipantId, t.toParticipantId);
-
-            const breakdownPersonId = isChangeDue
-              ? t.toParticipantId
-              : t.fromParticipantId;
-            const breakdownLines = isExpanded ? getBreakdownLines(breakdownPersonId) : [];
-
-            const enteredCashMinor = isReceiving
-              ? parseOrderExpression(receivedCashStr, group.currency)
-              : null;
-            const cashDiff =
-              enteredCashMinor !== null && enteredCashMinor > 0
-                ? enteredCashMinor - t.amountMinor
-                : null;
-
-            return (
-              <div key={t.key}>
-                <div className="book-row-1 items-stretch">
-                  <div className="w-11 shrink-0 md:w-14" aria-hidden="true" />
-                  <div className="book-baseline flex min-w-0 flex-1 items-end justify-between gap-2 pl-3 pr-4 md:pr-8">
-                    <button
-                      type="button"
-                      disabled={!interactive}
-                      onClick={() =>
-                        setExpandedTransferKey((curr) => (curr === t.key ? null : t.key))
-                      }
-                      className="min-w-0 truncate text-left text-[15px] text-[var(--ink-main)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
-                    >
-                      <span className="font-hand text-[19px]">
-                        {fromName} owes {toName}
-                      </span>{' '}
-                      <span className="text-[var(--ink-unpaid)] tabular-nums">
-                        {formatMinor(t.amountMinor, group.currency)}
-                      </span>
-                    </button>
-
-                        {interactive && (
-                          <div className="flex shrink-0 items-center gap-3 text-[13px]">
-                            {isChangeDue ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  markChangeReturned(
-                                    group.id,
-                                    t.fromParticipantId,
-                                    t.toParticipantId,
-                                    t.amountMinor,
-                                  )
-                                }
-                                className="text-[var(--ink-main)] underline underline-offset-4 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
-                              >
-                                Change given
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isReceiving) {
-                                    setReceivingTransferKey(null);
-                                    setReceivedCashStr('');
-                                  } else {
-                                    setReceivingTransferKey(t.key);
-                                    setReceivedCashStr('');
-                                  }
-                                }}
-                                className="text-[var(--ink-main)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-main)]"
-                              >
-                                {isReceiving ? 'Cancel' : 'Received cash'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Inline Received cash input + Change / Remaining preview */}
-                    {isReceiving && (
-                      <div className="book-row-1 items-stretch">
-                        <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (enteredCashMinor === null || enteredCashMinor <= 0) return;
-                            const changeMinor = Math.max(0, enteredCashMinor - t.amountMinor);
-                            recordDirectPayment(group.id, {
-                              fromParticipantId: t.fromParticipantId,
-                              toParticipantId: t.toParticipantId,
-                              gaveMinor: enteredCashMinor,
-                              changeReturnedMinor: changeMinor,
-                            });
-                            setReceivingTransferKey(null);
-                            setReceivedCashStr('');
-                          }}
-                          className="book-baseline flex min-w-0 flex-1 items-end justify-between gap-2 px-3 text-[13px]"
-                        >
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-[var(--ink-secondary)]">Gave</span>
-                            <input
-                              type="text"
-                              autoFocus
-                              inputMode="decimal"
-                              value={receivedCashStr}
-                              onChange={(e) => setReceivedCashStr(e.target.value)}
-                              placeholder="0.00"
-                              aria-label={`Cash received from ${fromName}`}
-                              className="w-20 bg-transparent text-[14px] text-[var(--ink-main)] tabular-nums focus:outline-none"
-                            />
-                            {cashDiff !== null && cashDiff > 0 && (
-                              <span className="text-[var(--ink-unpaid)] tabular-nums">
-                                Change {formatMinor(cashDiff, group.currency)}
-                              </span>
-                            )}
-                            {cashDiff !== null && cashDiff < 0 && (
-                              <span className="text-[var(--ink-unpaid)] tabular-nums">
-                                Remaining {formatMinor(-cashDiff, group.currency)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-3">
-                            {cashDiff !== null && cashDiff > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (enteredCashMinor === null || enteredCashMinor <= 0) return;
-                                  recordDirectPayment(group.id, {
-                                    fromParticipantId: t.fromParticipantId,
-                                    toParticipantId: t.toParticipantId,
-                                    gaveMinor: enteredCashMinor,
-                                    changeReturnedMinor: 0,
-                                  });
-                                  setReceivingTransferKey(null);
-                                  setReceivedCashStr('');
-                                }}
-                                className="text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-main)] hover:underline"
-                              >
-                                Give change later
-                              </button>
-                            )}
-                            <button
-                              type="submit"
-                              className="text-[var(--ink-main)] underline underline-offset-4 hover:opacity-80"
-                            >
-                              Done
-                            </button>
-                          </div>
-                        </form>
-                      </div>
-                    )}
-
-                    {/* Expanded Breakdown (one line per expense or payment + Net) */}
-                    {isExpanded && (
-                      <>
-                        {breakdownLines.map((line, i) => (
-                          <div key={i} className="book-row-1 items-stretch">
-                            <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-                            <div className="book-baseline flex flex-1 items-end px-5 text-[13px] text-[var(--ink-secondary)] tabular-nums">
-                              {line}
-                            </div>
-                          </div>
-                        ))}
-                        <div className="book-row-1 items-stretch">
-                          <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-                          <div className="book-baseline flex flex-1 items-end px-5 text-[13px] text-[var(--ink-main)] tabular-nums">
-                            Total: {fromName} owes {toName}{' '}
-                            {formatMinor(t.amountMinor, group.currency)}
-                          </div>
-                        </div>
-                        {toPerson && toPerson.paymentMethods.length > 0 && (
-                          <div className="book-row-1 items-stretch">
-                            <div className="w-14 shrink-0 md:w-16" aria-hidden="true" />
-                            <div className="book-baseline flex flex-1 items-end gap-3 overflow-x-auto px-5 text-[12px] text-[var(--ink-secondary)]">
-                              {toPerson.paymentMethods.map((pm) => {
-                                const isCopied = copiedId === `${t.key}-${pm.id}`;
-                                return (
-                                  <span
-                                    key={pm.id}
-                                    className="inline-flex shrink-0 items-center gap-1.5"
-                                  >
-                                    <span>
-                                      {pm.label} {pm.accountNumber}
-                                    </span>
-                                    {pm.accountNumber && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleCopyAccount(
-                                            `${t.key}-${pm.id}`,
-                                            pm.accountNumber,
-                                            `${toName}'s ${pm.label}`,
-                                          )
-                                        }
-                                        className="inline-flex items-center gap-0.5 text-[var(--ink-main)] hover:underline"
-                                      >
-                                        {isCopied ? (
-                                          <>
-                                            <Check className="h-3 w-3" aria-hidden="true" />
-                                            Copied
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Copy className="h-3 w-3" aria-hidden="true" />
-                                            Copy
-                                          </>
-                                        )}
-                                      </button>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })
-            )}
-      </>
     );
   };
 
@@ -2552,93 +1509,27 @@ export function ListahanNotebookPreview() {
         >
           {/* GROUP TABS (left edge of the book, desktop, anchored outside 980px spread so spine stays centered) */}
           {coverState === 'open' && (
-            <div
-              className="hidden flex-col items-end gap-2 pt-14 md:absolute md:right-full md:top-0 md:flex"
-              role="tablist"
-              aria-label="Recent group tabs"
-            >
-          {recentTabGroups.map((grp, idx) => {
-            const grpBalances = calculateBalances(grp);
-            const grpTransfers = calculateSettlements(grpBalances);
-            const grpPaid = new Set(grp.settlementsPaid.map((s) => s.key));
-            const hasUnpaid = grpTransfers.some((t) => !grpPaid.has(t.key));
-            const active =
-              leftMode !== 'all_groups' &&
-              leftMode !== 'blank' &&
-              selectedGroup?.id === grp.id;
-            const isTearingTab = activeTear?.mode === 'tear' && activeTear.group.id === grp.id;
-            const bgVar = TAB_COLORS[idx % TAB_COLORS.length]!;
-
-            return (
-              <button
-                key={grp.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                title={grp.name}
-                disabled={isTearingTab}
-                onClick={() => handleSelectGroup(grp.id)}
-                style={{ backgroundColor: bgVar }}
-                className={`book-tab flex w-28 max-w-[116px] items-center justify-between gap-1.5 rounded-l-md border-y border-l border-black/15 py-2 text-left text-[13px] text-[var(--tab-ink)] transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-link)] ${
-                  isTearingTab
-                    ? 'animate-tear-tab pointer-events-none relative z-20 -mr-[2px] -translate-x-2 pl-3 pr-4 font-bold'
-                    : active
-                      ? 'relative z-20 -mr-[2px] -translate-x-2 pl-3 pr-4 font-bold'
-                      : 'pl-3 pr-2.5 font-normal hover:-translate-x-1'
-                }`}
-              >
-                <span className="truncate">{grp.name}</span>
-                {hasUnpaid && (
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--ink-unpaid)]"
-                    aria-label="Unpaid"
-                  />
-                )}
-              </button>
-            );
-          })}
-
-          {/* "All groups" tab */}
-          <button
-            type="button"
-            role="tab"
-            data-tour="tour-groups"
-            aria-selected={leftMode === 'all_groups'}
-            onClick={() => {
-              setEditorOpen(false);
-              setEditingExpense(null);
-              setAddingGroup(false);
-              setLeftMode((curr) => (curr === 'all_groups' && selectedGroup ? 'group' : 'all_groups'));
-            }}
-            className={`book-tab mt-1 flex w-28 max-w-[116px] items-center rounded-l-md border-y border-l border-black/15 bg-[#EFECE4] py-2 text-left text-[12px] text-[var(--tab-ink)] transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-link)] ${
-              leftMode === 'all_groups'
-                ? 'relative z-20 -mr-[2px] -translate-x-2 pl-3 pr-4 font-bold'
-                : 'pl-3 pr-2.5 font-normal hover:-translate-x-1'
-            }`}
-          >
-            <span className="truncate">All groups</span>
-          </button>
-
-          {/* "+" New group tab */}
-          <button
-            type="button"
-            aria-label="New group"
-            title="New group"
-            onClick={() => {
-              setEditorOpen(false);
-              setEditingExpense(null);
-              setLeftMode('all_groups');
-              setAddingGroup(true);
-            }}
-            className="book-tab flex w-10 items-center justify-center rounded-l-md border-y border-l border-black/15 bg-[#EFECE4] py-2 text-[var(--tab-ink)] transition-transform duration-150 hover:-translate-x-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink-link)]"
-          >
-            {coverState === 'open' && (
-            <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </>
-          )}
-          </button>
-        </div>
+            <NotebookTabs
+              recentTabGroups={recentTabGroups}
+              selectedGroup={selectedGroup}
+              leftMode={leftMode}
+              tearingGroupId={activeTear?.mode === 'tear' ? activeTear.group.id : null}
+              onSelectGroup={handleSelectGroup}
+              onToggleAllGroups={() => {
+                setEditorOpen(false);
+                setEditingExpense(null);
+                setAddingGroup(false);
+                setLeftMode((curr) =>
+                  curr === 'all_groups' && selectedGroup ? 'group' : 'all_groups',
+                );
+              }}
+              onNewGroup={() => {
+                setEditorOpen(false);
+                setEditingExpense(null);
+                setLeftMode('all_groups');
+                setAddingGroup(true);
+              }}
+            />
           )}
 
         {/* Dark green book cover (shows 10px around pages, single soft shadow on book) */}
@@ -2939,11 +1830,30 @@ export function ListahanNotebookPreview() {
                   {leftMode === 'people' ? (
                     renderPeopleRows(selectedGroup, true)
                   ) : mobileTab === 'balances' ? (
-                    renderBalancesRows(
-                      selectedGroup,
-                      buildGroupContext(selectedGroup),
-                      true,
-                    )
+                    <NotebookBalancesRows
+                      group={selectedGroup}
+                      ctx={buildGroupNotebookContext(selectedGroup)}
+                      interactive
+                      expandedTransferKey={expandedTransferKey}
+                      receivingTransferKey={receivingTransferKey}
+                      receivedCashStr={receivedCashStr}
+                      copiedId={copiedId}
+                      onToggleExpand={(key) =>
+                        setExpandedTransferKey((curr) => (curr === key ? null : key))
+                      }
+                      onStartReceiving={(key) => {
+                        setReceivingTransferKey(key);
+                        setReceivedCashStr('');
+                      }}
+                      onChangeReceivedCash={setReceivedCashStr}
+                      onRecordDirectPayment={(payload) =>
+                        recordDirectPayment(selectedGroup.id, payload)
+                      }
+                      onMarkChangeReturned={(fromId, toId, amountMinor) =>
+                        markChangeReturned(selectedGroup.id, fromId, toId, amountMinor)
+                      }
+                      onCopyAccount={handleCopyAccount}
+                    />
                   ) : editorOpen ? (
                     <InlineExpenseForm
                       group={selectedGroup}
@@ -2960,11 +1870,18 @@ export function ListahanNotebookPreview() {
                       }}
                     />
                   ) : (
-                    renderExpensesRows(
-                      selectedGroup,
-                      buildGroupContext(selectedGroup),
-                      true,
-                    )
+                    <NotebookExpensesRows
+                      group={selectedGroup}
+                      ctx={buildGroupNotebookContext(selectedGroup)}
+                      interactive
+                      newlyAddedExpenseId={newlyAddedExpenseId}
+                      scratchingExpenseId={scratchingExpenseId}
+                      onEditExpense={(exp) => {
+                        setEditingExpense(exp);
+                        setEditorOpen(true);
+                      }}
+                      onDeleteExpense={handleScratchDeleteExpense}
+                    />
                   )}
 
                   <div className="flex flex-1 items-stretch" aria-hidden="true">
@@ -3102,114 +2019,13 @@ export function ListahanNotebookPreview() {
             </div>
           )}
 
-          {/* CLOSED / OPENING / CLOSING REALISTIC COVER LEAF (1100ms, spine hinge, 6deg hover lift) */}
-          {coverState !== 'open' && (
-            <div
-              className={`group/cover absolute inset-0 z-40 md:left-1/2 md:w-1/2 ${
-                coverState === 'closed' ? '' : 'pointer-events-none'
-              }`}
-            >
-              {/* Cream page edges (4 thin layers showing 8px on right and bottom) + Ribbon coming out between pages (only when closed so Right Page isn't covered while opening) */}
-              {coverState === 'closed' && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 translate-x-[8px] translate-y-[8px] rounded-r-[8px] border border-black/15 bg-[#DFD8C8]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 translate-x-[6px] translate-y-[6px] rounded-r-[8px] border border-black/10 bg-[#E8E2D4]"
-                  />
-                  {/* Red ribbon peeking out from between the pages */}
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 12 28"
-                    className="pointer-events-none absolute -bottom-[26px] left-1/2 z-0 h-7 w-3 -translate-x-1/2"
-                  >
-                    <path d="M0 0 H12 V28 L6 21 L0 28 Z" fill="var(--ribbon-bg)" />
-                  </svg>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 translate-x-[4px] translate-y-[4px] rounded-r-[8px] border border-black/10 bg-[#EFEAE0]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 translate-x-[2px] translate-y-[2px] rounded-r-[8px] border border-black/10 bg-[#F6F2E8]"
-                  />
-                </>
-              )}
-
-              {/* Hinged Cover Leaf */}
-              <div
-                onAnimationEnd={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (coverTimerRef.current !== null) {
-                    window.clearTimeout(coverTimerRef.current);
-                    coverTimerRef.current = null;
-                  }
-                  if (coverState === 'opening') setCoverState('open');
-                  if (coverState === 'closing') setCoverState('closed');
-                }}
-                className={`book-cover-leaf relative z-20 h-full w-full ${
-                  coverState === 'closed'
-                    ? 'book-cover-closed-hover'
-                    : coverState === 'opening'
-                      ? 'animate-cover-leaf-open'
-                      : 'animate-cover-leaf-close'
-                }`}
-              >
-                {/* FRONT FACE: Dark green cover, 28px darker spine strip + crease, cloth noise, cream label */}
-                <button
-                  type="button"
-                  disabled={coverState !== 'closed'}
-                  onClick={handleOpenCover}
-                  aria-label="Open SubayBayad notebook"
-                  style={{ transform: 'translateZ(2px)' }}
-                  className="book-flip-face book-closed-shadow relative flex h-full w-full flex-col items-center overflow-hidden rounded-r-[10px] rounded-l-none bg-[var(--cover-bg)] text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                >
-                  {/* Subtle cloth grain SVG noise */}
-                  <svg
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
-                  >
-                    <filter id="listahan-cover-cloth">
-                      <feTurbulence
-                        type="fractalNoise"
-                        baseFrequency="0.9"
-                        numOctaves="3"
-                        stitchTiles="stitch"
-                      />
-                    </filter>
-                    <rect width="100%" height="100%" filter="url(#listahan-cover-cloth)" />
-                  </svg>
-
-                  {/* 28px darker spine strip on the left + thin crease beside it */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-[28px] border-r border-black/35 bg-[#142B20] shadow-[inset_-1px_0_0_rgba(255,255,255,0.08)]"
-                  />
-
-                  {/* Cream paper label in the upper middle */}
-                  <div className="relative z-10 mt-[24%] ml-[14px] rounded-[2px] border border-black/15 bg-[#FAF6EE] px-7 py-3 shadow-sm">
-                    <span className="font-hand block text-[30px] leading-none text-[var(--ink-main)]">
-                      SubayBayad
-                    </span>
-                    <div className="mt-1.5 h-px w-full bg-[var(--rule-line)]" />
-                  </div>
-                </button>
-
-                {/* BACK FACE (desktop): Cover's inside face becomes the Left Page */}
-                <div
-                  aria-hidden="true"
-                  className="book-flip-face book-flip-face-back absolute inset-0 hidden overflow-hidden rounded-l-[10px] bg-[var(--cover-bg)] p-[10px] pr-0 md:flex"
-                >
-                  <div className="book-page-left flex flex-1 flex-col overflow-hidden rounded-l-lg">
-                    {renderLeftPageContent(selectedGroup, false, leftMode)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* CLOSED / OPENING / CLOSING REALISTIC COVER LEAF */}
+          <NotebookCover
+            coverState={coverState}
+            onOpen={handleOpenCover}
+            onFinishTransition={finishCoverTransition}
+            insideLeftPage={renderLeftPageContent(selectedGroup, false, leftMode)}
+          />
         </div>
       </div>
 

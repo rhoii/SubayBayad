@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useAppState } from '../state/AppStateContext';
+import { useAppState } from '../../state/AppStateContext';
 
 export function ToastContainer() {
   const { toasts, dismissToast } = useAppState();
